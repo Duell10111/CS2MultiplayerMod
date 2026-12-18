@@ -1,7 +1,11 @@
 # Agent guide: Trade Region mode
 
 This file gives an AI agent (or a new contributor) the context of the **Trade Region** work on this
-fork without needing the original conversation. The rest of the repository is the upstream
+fork without needing the original conversation.
+
+> **Keep this file up to date.** Whenever you change the design, add or move files, finish or start a
+> task, learn something non-obvious about the game or the toolchain, or change how to build or test,
+> update the matching section here in the same commit. The next agent has nothing else to go on. The rest of the repository is the upstream
 [CS2 Multiplayer Mod](https://github.com/Rollocraft/CS2MultiplayerMod); read its `README.md` for the
 mod in general.
 
@@ -17,8 +21,11 @@ replicated). This branch adds a second session mode, **Trade Region**:
 The work is meant to become a **pull request to upstream**. Keep the diff reviewable, follow the
 existing code style, and do not refactor unrelated upstream code.
 
-- Fork: https://github.com/Duell10111/CS2MultiplayerMod, branch `feature/trade-mode`.
-- Upstream: https://github.com/Rollocraft/CS2MultiplayerMod. A feature request issue was opened there.
+- Fork: https://github.com/Duell10111/CS2MultiplayerMod, branch `feature/trade-mode` (git remote
+  `origin`). Commit author for this repo is set locally to `Duell10111` with the GitHub noreply
+  address; do not replace it with a personal e-mail.
+- Upstream: https://github.com/Rollocraft/CS2MultiplayerMod (git remote `upstream`). A feature
+  request issue was opened there; no answer yet. Rebase on `upstream/master` before opening the PR.
 - **License:** upstream's custom non-commercial license forbids redistributing the mod without
   permission. Never publish builds (Paradox Mods, releases, uploads); contributing via PR is allowed.
 
@@ -73,7 +80,7 @@ In a trade region (`MultiplayerSession.IsTradeRegion`):
 | Session plumbing | `Core/Session/MultiplayerSession/Trade.cs`, `Transport.cs`, `ISessionObserver.cs` |
 | Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, registered in `Mod.cs` |
 | Status and UI | `Game/MultiplayerService/Trade.cs`, `Ui/Status.cs`, `MultiplayerUISystem.cs` (`tradeState`, `tradeRegion`, `setTradeRegion`) |
-| Front end | `UI/src/mods/trade-panel.tsx` (panel below the player list), toggle in `mp-hub.tsx` |
+| Front end | `UI/src/mods/trade-panel.tsx`; `mp-hub.tsx` adds the host toggle and a `"trade"` hub view, opened by a money icon in the panel header (shown only while `tradeState` is non-empty) |
 | Strings | `Localization/locales/en.properties`, `de.properties` (`CS2MP.Trade.*`, `CS2MP.UI.Trade.*`) |
 | Tests | `tests/CS2MultiplayerMod.NetworkTests/TradeChecks.cs` |
 
@@ -85,8 +92,9 @@ so it can be tested on .NET 9.
 
 - Toolchain: the CS2 modding toolchain (env vars `CSII_*`), Node 22, .NET SDK. `build-local.ps1`
   (local only, git-excluded) loads the env vars, sets `DOTNET_ROLL_FORWARD=Major` (ModPostProcessor
-  targets .NET 6), runs `npm ci` if needed and builds. `-Test` runs NetworkTests, which need a .NET 9
-  SDK.
+  targets .NET 6), runs `npm ci` if needed and builds. `-Test` runs NetworkTests, which need a .NET 9 SDK
+  (only .NET 8 is installed system-wide; install .NET 9 or run them with a portable SDK via
+  `DOTNET_ROOT`).
 - `Directory.Build.targets` (local only, git-excluded) swaps the net48 reference `mscorlib` for the
   game's one (`MSCORLIBPath`). Without it `ReadOnlySpan<T>` fails to compile. A side effect is that
   `Queue<T>` becomes ambiguous, so the trade code uses `List<T>`.
@@ -111,12 +119,35 @@ one log folder (`...\Cities Skylines II\Logs`), so **load different cities** in 
 For trade to happen, one city must export and another import the same resource over the map edge
 (a power line or pipe to an outside connection).
 
+## Units and display
+
+- A vanilla trade tick (128 simulation frames) is 1/2048 of an in-game day. Raw samples are rates
+  summed over ticks, so `raw * 24 / 2048` (`TradeSamplerSystem.HoursPerSample`) is an amount over
+  game hours: **kWh** for electricity, shown as m³ for water and sewage.
+- The trade panel's "your city now" shows **average rates** for the current period
+  (`raw / ticks`, kW/MW, matching the vanilla info views). Settlements show **amounts** (kWh/MWh, m³).
+- Money per settlement is tiny for small flows: about 8 kW of import gives ~13 kWh per 30 s and
+  rounds to 0 money. Test with imports of several MW to see real amounts.
+- The host logs every city's reported flows with each settlement (`Trade period N settled for ...`),
+  which is the first thing to read when trade "does not work".
+
 ## Status and open work
 
 Done: mode and handshake, gating, market, coordinator, protocol, sampler, settlement, treasury
-booking, status line, trade panel, host toggle, de/en strings, codec, market and session tests.
+booking, status line, trade tab, host toggle, de/en strings, codec, market and session tests.
 
-Not yet verified in game: an actual settlement between two cities, and the panel layout.
+Verified in game (Steam host + Xbox client, 2026-12-18): joining from the main menu and then loading
+a city keeps the session; settlements run every 30 s for both cities; electricity was matched
+(about 13 kWh per period from an exporting city to one importing 8 kW); the trade tab shows the data.
+
+Not yet verified: a settlement with real money (multi-MW import), water and sewage trade, more than
+two players, a client leaving and rejoining mid-period.
+
+Pitfalls already hit (do not repeat):
+- A trade panel placed in the hub's top block (below the player list) is hidden behind the chat;
+  use its own view.
+- `long.MinValue` as a "refresh now" timestamp overflows `now - last`; use a flag.
+- Rounding amounts to whole raw/2048 units hid small trades; keep decimals.
 
 Ideas / next steps:
 - goods trade (companies' outside trade; much larger scope);
@@ -129,5 +160,6 @@ Ideas / next steps:
 
 - The maintainer of this fork communicates in **German**; code, comments and commit messages are
   English.
-- Do not commit or push without being asked. Never push to `origin` (upstream).
+- Do not commit or push without being asked. Push only to `origin` (the fork), never to `upstream`.
+- Never build or deploy while `Cities2.exe` runs; ask the maintainer to close both games first.
 - Keep local-only files (`Directory.Build.targets`, `build-local.ps1`, `UI/tools/`) out of commits.
