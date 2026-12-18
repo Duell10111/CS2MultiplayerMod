@@ -178,6 +178,7 @@ namespace CS2MultiplayerMod.Core.Session
                 _challengeAnswered = false;
                 _awaitingHostApproval = false;
                 _hostSimulationSync = true;
+                _hostMode = SessionMode.SharedCity;
                 EncryptionActive = config.UseEncryption;
 
                 var client = new TcpClientTransport(_log);
@@ -226,6 +227,7 @@ namespace CS2MultiplayerMod.Core.Session
             _challengeAnswered = false;
             _awaitingHostApproval = false;
             _hostSimulationSync = true;
+            _hostMode = SessionMode.SharedCity;
             EncryptionActive = true;
 
             _transport = relay.CreateClient(_log, config.JoinCode, config.RelayOnly);
@@ -313,6 +315,7 @@ namespace CS2MultiplayerMod.Core.Session
             _nextPlayerId = HostPlayerId + 1;
             _awaitingHostApproval = false;
             _hostSimulationSync = true;
+            _hostMode = SessionMode.SharedCity;
             EncryptionActive = false;
             _worldSyncSuspended = false;
             _worldSyncEpoch = 0;

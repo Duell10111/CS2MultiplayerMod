@@ -198,6 +198,10 @@ namespace CS2MultiplayerMod
             updateSystem.UpdateAt<MultiplayerSystem>(SystemUpdatePhase.UIUpdate);
             // Bindings for the main-menu multiplayer screen (UI module in UI/).
             updateSystem.UpdateAt<MultiplayerUISystem>(SystemUpdatePhase.UIUpdate);
+            // Trade region: sample each vanilla trade tick in the simulation; report, settle and book from
+            // UIUpdate so a paused game still receives settlements.
+            updateSystem.UpdateAt<Game.Trade.TradeSamplerSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAt<Game.Trade.TradeRegionSystem>(SystemUpdatePhase.UIUpdate);
             // UIUpdate: GameSimulation stops at speed 0, so pauses could never replicate there. Capture is 1 Hz
             // gated internally.
             updateSystem.UpdateAt<Game.Sync.Systems.CityStateSyncSystem>(SystemUpdatePhase.UIUpdate);

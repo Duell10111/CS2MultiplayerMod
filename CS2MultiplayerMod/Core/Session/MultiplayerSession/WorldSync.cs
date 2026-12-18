@@ -18,6 +18,8 @@ namespace CS2MultiplayerMod.Core.Session
             if (Role != SessionRole.Host || Status != SessionStatus.Connected || epoch <= 0 ||
                 _worldSyncSuspended)
                 return false;
+            // Every player keeps their own city in a trade region; there is no world to hand over.
+            if (IsTradeRegion) return false;
 
             // Fresh progress, so the last snapshot's percentage does not flash up.
             ClearOutgoingBlobs();

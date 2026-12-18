@@ -43,6 +43,12 @@ namespace CS2MultiplayerMod.Core.Session
         void OnStateResyncRequested(ConnectionId connection, long requestId, StateDigest[] digests);
         void OnStateRepairReceived(StateRepairMessage message);
 
+        /// <summary>Host only, trade region: a city's report, identity already stamped by the host.</summary>
+        void OnTradeReportReceived(TradeReportMessage report);
+
+        /// <summary>Trade region: a settled trade window (on the host too, for its own city).</summary>
+        void OnTradeSettlementReceived(TradeSettlementMessage settlement);
+
         void OnError(string message);
     }
 
@@ -66,6 +72,8 @@ namespace CS2MultiplayerMod.Core.Session
         public virtual void OnResyncRequested(int playerId, ConnectionId connection) { }
         public virtual void OnStateResyncRequested(ConnectionId connection, long requestId, StateDigest[] digests) { }
         public virtual void OnStateRepairReceived(StateRepairMessage message) { }
+        public virtual void OnTradeReportReceived(TradeReportMessage report) { }
+        public virtual void OnTradeSettlementReceived(TradeSettlementMessage settlement) { }
         public virtual void OnError(string message) { }
     }
 }

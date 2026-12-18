@@ -34,6 +34,7 @@ import { TransferProgress } from "mods/transfer-progress";
 import { VersionWarningBanner } from "mods/version-banner";
 import { MULTIPLAYER_HEADER_HEIGHT, MULTIPLAYER_PANEL_CORNERS } from "mods/multiplayer-theme";
 import { ChatEntry, groupChatMessages } from "mods/chat-grouping";
+import { TradePanel, tradeState$ } from "mods/trade-panel";
 import hubClasses from "./mp-hub.module.scss";
 
 // Keys from the mod's locales/<lang>.properties.
@@ -123,6 +124,7 @@ const askJoinMessage$ = bindValue<boolean>(GROUP, "askJoinMessage", false);
 const sessionListed$ = bindValue<boolean>(GROUP, "sessionListed", false);
 const maxServerNameLength$ = bindValue<number>(GROUP, "maxServerNameLength", 48);
 const simulationSync$ = bindValue<boolean>(GROUP, "simulationSync", true);
+const tradeRegion$ = bindValue<boolean>(GROUP, "tradeRegion", false);
 const resyncPolicy$ = bindValue<string>(GROUP, "resyncPolicy", "allow");
 const canPingMap$ = bindValue<boolean>(GROUP, "canPingMap", false);
 const cameraPlayers$ = bindValue<string>(GROUP, "cameraPlayers", "[]");
@@ -868,6 +870,8 @@ const SettingsFields = () => {
     const requireApproval = useValue(requireApproval$);
     const autoApproveSteamFriends = useValue(autoApproveSteamFriends$);
     const simulationSync = useValue(simulationSync$);
+    const tradeRegion = useValue(tradeRegion$);
+    const tradeActive = useValue(tradeState$) !== "";
     const resyncPolicy = useValue(resyncPolicy$);
     const hostConnection = useValue(hostConnection$);
     const sessionUsesRelay = useValue(sessionUsesRelay$);
@@ -936,6 +940,13 @@ const SettingsFields = () => {
                 value={maxPlayers}
                 disabled={inSession}
                 onChange={(v) => trigger(GROUP, "setMaxPlayers", v)}
+            />
+            {/* Every player keeps their own city and trades with the others instead of sharing one. */}
+            <HubToggle
+                label={t("CS2MP.UI.TradeRegion", "Trade Region (own cities)")}
+                value={inSession ? tradeActive : tradeRegion}
+                disabled={inSession}
+                onChange={(v) => trigger(GROUP, "setTradeRegion", v)}
             />
             {/* Nothing on this machine is reachable over a relay, so there is no
                 exposure for the LAN filter to narrow. */}
@@ -1281,6 +1292,7 @@ const SessionView = ({ entries, players, view, compact }: {
     const topBlock = (
         <>
             {view === "chat" ? <PlayerList players={players} /> : null}
+            {view === "chat" ? <TradePanel /> : null}
             {showActivity ? (
                 <>
                     <TransferProgress

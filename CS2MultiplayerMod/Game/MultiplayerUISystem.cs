@@ -182,6 +182,17 @@ namespace CS2MultiplayerMod.Game
                     : "#9bb3c2"));
             AddUpdateBinding(new GetterValueBinding<int>(Group, "playerCount",
                 () => Mod.Service != null ? Mod.Service.PlayerCount : 0));
+            // Trade region snapshot for the hub's trade view (empty outside a trade region).
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "tradeState",
+                () => Mod.Service != null ? Mod.Service.TradeJson : ""));
+            AddUpdateBinding(new GetterValueBinding<bool>(Group, "tradeRegion",
+                () => Mod.Setting != null && Mod.Setting.TradeRegion));
+            AddBinding(new TriggerBinding<bool>(Group, "setTradeRegion",
+                value =>
+                {
+                    if (Mod.Setting != null && !Mod.Setting.IsInSession())
+                        Mod.Setting.TradeRegion = value;
+                }));
             AddUpdateBinding(new GetterValueBinding<string>(Group, "playerList",
                 () => Mod.Service != null ? Mod.Service.PlayerListJson : "[]"));
             // Joins waiting for the host's approval (empty on a client / when approval is off).

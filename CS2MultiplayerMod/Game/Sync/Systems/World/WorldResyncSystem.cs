@@ -101,7 +101,9 @@ namespace CS2MultiplayerMod.Game.Sync.Systems
                 MultiplayerService service = Mod.Service;
                 if (service == null) return;
                 MultiplayerSession session = service.Session;
-                if (session.Role != SessionRole.Host || session.Status != SessionStatus.Connected)
+                // A trade region never hands a world over, not even to a fresh join.
+                if (session.Role != SessionRole.Host || session.Status != SessionStatus.Connected ||
+                    session.IsTradeRegion)
                 {
                     ResetInactiveState();
                     return;

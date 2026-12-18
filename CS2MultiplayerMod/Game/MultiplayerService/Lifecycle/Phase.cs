@@ -97,7 +97,8 @@ namespace CS2MultiplayerMod.Game
 
             // Autosaving the host's transient world piles copies into Saves and can collide with a resync
             // load (idea from CS2M).
-            if (phase == ClientWorldPhase.InSession) SuppressAutosave();
+            // A trade-region player is in their own city, which must keep autosaving.
+            if (phase == ClientWorldPhase.InSession && !_session.IsTradeRegion) SuppressAutosave();
             else if (phase == ClientWorldPhase.None) RestoreAutosave();
         }
 
@@ -231,7 +232,7 @@ namespace CS2MultiplayerMod.Game
                 " approval=" + config.RequireJoinApproval +
                 " autoApproveFriends=" + config.AutoApprovePlatformFriends +
                 " listed=" + config.PublicListing + " askJoinMessage=" + config.AskJoinMessage +
-                " clientResyncs=" + config.ClientResyncPolicy +
+                " clientResyncs=" + config.ClientResyncPolicy + " mode=" + config.Mode +
                 " name='" + config.PlayerName + "'" + ModVersionText(config) + " game=" +
                 config.GameVersion + " dlcs=[" + string.Join(", ", config.DlcList) + "]" +
                 LocalModsText(settings));
@@ -370,6 +371,7 @@ namespace CS2MultiplayerMod.Game
             string modVersion = Mod.CompatibilityVersion;
             string gameVersion = GameVersionCheck.CurrentVersion;
 
+            bool tradeRegion = hosting && settings.TradeRegion;
             string[] dlcs = DlcCheck.OwnedSyncRelevantDlcs(_log);
             Diagnostics.FlightRecorder.RecordLoadedContent(dlcs);
 
@@ -387,7 +389,7 @@ namespace CS2MultiplayerMod.Game
                 transport: transport,
                 joinCode: relay && !hosting ? joinCode : "",
                 ignoreModCompatibilityChecks: settings.IgnoreModCompatibilityChecks,
-                simulationSync: settings.SimulationSync,
+                simulationSync: settings.SimulationSync && !tradeRegion,
                 autoApprovePlatformFriends: hosting && (relay || listing) && settings.AutoApproveSteamFriends,
                 clientResyncPolicy: hosting
                     ? settings.SelectedClientResyncPolicy()
@@ -398,7 +400,8 @@ namespace CS2MultiplayerMod.Game
                 publicListing: listing,
                 askJoinMessage: listing && settings.AskJoinMessage,
                 joinMessage: listed != null ? listed.Message : "",
-                relayOnly: listed != null);
+                relayOnly: listed != null,
+                mode: tradeRegion ? SessionMode.TradeRegion : SessionMode.SharedCity);
         }
     }
 }

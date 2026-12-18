@@ -73,6 +73,16 @@ namespace CS2MultiplayerMod.Game
                 return;
             }
 
+            // A trade region shares no world: loading or leaving a city is each player's own business, and
+            // trade simply pauses while no city is open.
+            if (_session.IsTradeRegion)
+            {
+                _log.Event(LogTopic.Session, "Trade region: " +
+                    (mode.IsGame() ? "loading a city (" + purpose + ")" : "left the city for " + mode) +
+                    " - staying connected.");
+                return;
+            }
+
             if (mode.IsGame())
             {
                 LeaveSharedSession(
@@ -110,7 +120,7 @@ namespace CS2MultiplayerMod.Game
                     return;
                 }
 
-                if (leftCity)
+                if (leftCity && !_session.IsTradeRegion)
                 {
                     // Backstop for the pre-load callback.
                     LeaveSharedSession("No longer in a city world (" + manager.gameMode + ")",

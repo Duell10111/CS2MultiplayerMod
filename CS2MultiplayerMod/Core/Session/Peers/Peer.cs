@@ -6,6 +6,8 @@ namespace CS2MultiplayerMod.Core.Session
     public sealed class Peer
     {
         internal long? LastMapPingMs;
+        /// <summary>Host only, trade region: when this peer's last trade report was accepted.</summary>
+        internal long? LastTradeReportMs;
         internal long PendingStateRequestId;
         internal Protocol.Messages.StateDigest[] PendingStateDigests;
         internal long ActiveStateRepairId;

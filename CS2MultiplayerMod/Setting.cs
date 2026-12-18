@@ -339,6 +339,13 @@ namespace CS2MultiplayerMod
         public string MaxPlayers { get; set; } = "8";
 
         /// <summary>
+        /// Host switch: a trade region instead of a shared city. Every player keeps their own city and the
+        /// cities trade electricity and water with each other; announced in the handshake.
+        /// </summary>
+        [SettingsUISection(HostTab, HostSetupGroup)]
+        public bool TradeRegion { get; set; } = false;
+
+        /// <summary>
         /// Host switch for the simulation half of the session, announced in the handshake. Player edits are
         /// unaffected. Off, each city grows, houses, employs and shows demand locally, and none of the
         /// population-scaled correction work runs. Shown only in the in-game session settings.

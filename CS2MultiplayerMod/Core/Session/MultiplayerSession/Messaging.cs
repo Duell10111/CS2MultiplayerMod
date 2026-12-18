@@ -229,6 +229,12 @@ namespace CS2MultiplayerMod.Core.Session
         private void RequestWorldSync(string reason, bool automatic)
         {
             if (Status != SessionStatus.Connected) return;
+            if (IsTradeRegion)
+            {
+                _log.Detail(LogTopic.Session, "Ignoring a world sync request: in a trade region every " +
+                    "player keeps their own city.");
+                return;
+            }
             reason = WireGuard.SanitizeText(reason, WireGuard.MaxResyncReasonLength);
             if (reason.Length == 0) reason = automatic ? "automatic recovery" : ManualSyncReason;
             if (_worldSyncSuspended)
@@ -270,6 +276,12 @@ namespace CS2MultiplayerMod.Core.Session
             bool automatic, long stateRequestId = 0, StateDigest[] digests = null)
         {
             if (Role != SessionRole.Host) return;
+            if (IsTradeRegion)
+            {
+                _log.Detail(LogTopic.Session, "Ignoring a world sync request from " + peer +
+                    ": this session is a trade region.");
+                return;
+            }
             if (stateRequestId > 0 && peer != null)
             {
                 if (peer.LastStateRequestMs.HasValue && nowUnixMs - peer.LastStateRequestMs.Value < 5000)

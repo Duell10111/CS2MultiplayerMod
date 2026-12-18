@@ -100,6 +100,8 @@ namespace CS2MultiplayerMod.Game
         public bool GameplaySyncReady =>
             ModEnabled &&
             _session.Status == SessionStatus.Connected &&
+            // A trade region shares no city: every player keeps their own and nothing is replicated.
+            !_session.IsTradeRegion &&
             !_worldSyncBarrierActive &&
             (_session.Role == SessionRole.Host || _phase == ClientWorldPhase.InSession);
 
@@ -431,6 +433,15 @@ namespace CS2MultiplayerMod.Game
                     (string.IsNullOrEmpty(flightDetail) ? "" : " detail=" + flightDetail));
                 if (status == SessionStatus.Connected &&
                     _service._session.Role == SessionRole.Client &&
+                    _service._session.IsTradeRegion)
+                {
+                    // Trade region: no world is streamed, the player stays in their own city. A reconnect
+                    // raised the world-sync barrier before the mode was known; drop it.
+                    _service.ResetWorldSyncState(restoreSpeed: true);
+                    _service.SetPhase(ClientWorldPhase.InSession);
+                }
+                else if (status == SessionStatus.Connected &&
+                    _service._session.Role == SessionRole.Client &&
                     (_service._phase == ClientWorldPhase.Connecting || _service._phase == ClientWorldPhase.Reconnecting))
                 {
                     // Authenticated; the host streams its world to every fresh join.
@@ -475,7 +486,9 @@ namespace CS2MultiplayerMod.Game
                 }
                 else if (status == SessionStatus.Connected && _service._session.Role == SessionRole.Client)
                 {
-                    _service.AppendSessionActivity(L10n.T("CS2MP.Activity.Connected"));
+                    _service.AppendSessionActivity(L10n.T(_service._session.IsTradeRegion
+                        ? "CS2MP.Activity.ConnectedTradeRegion"
+                        : "CS2MP.Activity.Connected"));
                 }
                 else if (status == SessionStatus.Offline && _lastStatus == SessionStatus.Connected)
                 {

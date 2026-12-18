@@ -71,6 +71,12 @@ namespace CS2MultiplayerMod.Core.Session
         /// <summary>Host only: replicate simulation decisions; announced to every client on acceptance.</summary>
         public readonly bool SimulationSync;
 
+        /// <summary>
+        /// Host only: one shared city, or a trade region of separate cities. Announced to every client on
+        /// acceptance; a client's own value is ignored.
+        /// </summary>
+        public readonly SessionMode Mode;
+
         /// <summary>Game build identifier, compared strictly during the handshake.</summary>
         public readonly string GameVersion;
 
@@ -107,8 +113,10 @@ namespace CS2MultiplayerMod.Core.Session
                                  ClientResyncPolicy clientResyncPolicy = ClientResyncPolicy.Allow,
                                  string buildId = "", string[] modManifest = null, bool autoReconnect = false,
                                  bool publicListing = false, bool askJoinMessage = false, string joinMessage = "",
-                                 bool relayOnly = false)
+                                 bool relayOnly = false,
+                                 SessionMode mode = SessionMode.SharedCity)
         {
+            Mode = mode;
             PublicListing = publicListing;
             RelayOnly = relayOnly || publicListing;
             AskJoinMessage = askJoinMessage;

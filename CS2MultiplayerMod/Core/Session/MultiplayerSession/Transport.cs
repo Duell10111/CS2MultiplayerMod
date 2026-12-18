@@ -272,6 +272,12 @@ namespace CS2MultiplayerMod.Core.Session
                 case MessageType.DisconnectNotice:
                     HandleDisconnectNotice(connection, peer, (DisconnectNoticeMessage)message);
                     break;
+                case MessageType.TradeReport:
+                    HandleTradeReport(connection, peer, (TradeReportMessage)message, nowUnixMs);
+                    break;
+                case MessageType.TradeSettlement:
+                    HandleTradeSettlement(connection, (TradeSettlementMessage)message);
+                    break;
             }
         }
 

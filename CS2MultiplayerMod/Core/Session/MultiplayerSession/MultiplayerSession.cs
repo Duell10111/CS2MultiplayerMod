@@ -120,14 +120,28 @@ namespace CS2MultiplayerMod.Core.Session
 
         /// <summary>
         /// The host's config, or on a client what the host announced; both must hold the same half of the
-        /// simulation.
+        /// simulation. Always off in a trade region, where every city simulates on its own.
         /// </summary>
-        public bool SimulationSyncEnabled => Role == SessionRole.Client
+        public bool SimulationSyncEnabled => !IsTradeRegion && (Role == SessionRole.Client
             ? _hostSimulationSync
-            : _config == null || _config.SimulationSync;
+            : _config == null || _config.SimulationSync);
 
         /// <summary>Client-only: the host's answer, defaulted until the accept arrives.</summary>
         private bool _hostSimulationSync = true;
+
+        /// <summary>
+        /// The host's choice, or on a client what the host announced (shared city until the accept
+        /// arrives).
+        /// </summary>
+        public SessionMode Mode => Role == SessionRole.Client
+            ? _hostMode
+            : _config != null ? _config.Mode : SessionMode.SharedCity;
+
+        /// <summary>True in a trade region: no world stream, no gameplay replication, trade traffic only.</summary>
+        public bool IsTradeRegion => Role != SessionRole.None && Mode == SessionMode.TradeRegion;
+
+        /// <summary>Client-only: the host's announced mode, defaulted until the accept arrives.</summary>
+        private SessionMode _hostMode = SessionMode.SharedCity;
 
         /// <summary>How the active session reaches its peers (Direct before the first session).</summary>
         public TransportMode Transport => _config != null ? _config.Transport : TransportMode.Direct;

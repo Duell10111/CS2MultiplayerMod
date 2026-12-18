@@ -190,7 +190,7 @@ namespace CS2MultiplayerMod.Core.Session
             peer.AwaitingApproval = false;
             peer.Handshaked = true;
 
-            SendTo(connection, HandshakeResponse.Accept(peer.PlayerId, _config.SimulationSync));
+            SendTo(connection, HandshakeResponse.Accept(peer.PlayerId, _config.SimulationSync, _config.Mode));
             _log.Event(LogTopic.Session, "Accepted " + peer + ": mod " +
                 (string.IsNullOrEmpty(peer.ModVersion) ? "?" : peer.ModVersion) + " build " +
                 (string.IsNullOrEmpty(peer.BuildId) ? "?" : peer.BuildId) + ", game " +
@@ -430,10 +430,13 @@ namespace CS2MultiplayerMod.Core.Session
             _reconnectEligible = true;
             LocalPlayerId = response.AssignedPlayerId;
             _hostSimulationSync = response.SimulationSync;
+            _hostMode = response.Mode;
             if (peer != null) peer.Handshaked = true;
             _log.Event(LogTopic.Session, "Join accepted by host; assigned player #" + LocalPlayerId +
-                ", simulation sync " + (_hostSimulationSync ? "on" : "off") +
-                ". Waiting for host world stream.");
+                (_hostMode == SessionMode.TradeRegion
+                    ? ", trade region: keeping this city, no world is streamed."
+                    : ", simulation sync " + (_hostSimulationSync ? "on" : "off") +
+                      ". Waiting for host world stream."));
             SetStatus(SessionStatus.Connected, "Joined as player #" + LocalPlayerId);
             if (peer != null) NotifyPeerJoined(peer);
         }

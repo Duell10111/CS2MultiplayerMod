@@ -42,6 +42,10 @@ namespace CS2MultiplayerMod.Core.Protocol
             codec.Register(MessageType.DisconnectNotice, () => new DisconnectNoticeMessage(), 1024);
             codec.Register(MessageType.MapPing, () => new MapPingMessage(), 1024);
             codec.Register(MessageType.StateRepair, () => new StateRepairMessage(), 70 * 1024);
+            codec.Register(MessageType.TradeReport, () => new TradeReportMessage(),
+                TradeReportMessage.MaxPayloadBytes);
+            codec.Register(MessageType.TradeSettlement, () => new TradeSettlementMessage(),
+                TradeSettlementMessage.MaxPayloadBytes);
             return codec;
         }
 

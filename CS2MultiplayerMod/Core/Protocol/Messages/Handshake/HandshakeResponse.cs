@@ -13,15 +13,20 @@ namespace CS2MultiplayerMod.Core.Protocol.Messages
         /// </summary>
         public bool SimulationSync = true;
 
+        /// <summary>The session's mode; a client follows it over its own setting.</summary>
+        public Session.SessionMode Mode = Session.SessionMode.SharedCity;
+
         public HandshakeResponse() { }
 
-        public static HandshakeResponse Accept(int playerId, bool simulationSync = true) =>
+        public static HandshakeResponse Accept(int playerId, bool simulationSync = true,
+            Session.SessionMode mode = Session.SessionMode.SharedCity) =>
             new HandshakeResponse
             {
                 Accepted = true,
                 AssignedPlayerId = playerId,
                 Reason = null,
                 SimulationSync = simulationSync,
+                Mode = mode,
             };
 
         public static HandshakeResponse Reject(string reason) =>
@@ -35,6 +40,7 @@ namespace CS2MultiplayerMod.Core.Protocol.Messages
             writer.WriteInt(AssignedPlayerId);
             writer.WriteString(Reason);
             writer.WriteBool(SimulationSync);
+            writer.WriteByte((byte)Mode);
         }
 
         public void Read(NetworkReader reader)
@@ -43,6 +49,10 @@ namespace CS2MultiplayerMod.Core.Protocol.Messages
             AssignedPlayerId = reader.ReadInt();
             Reason = reader.ReadString();
             SimulationSync = reader.ReadBool();
+            byte mode = reader.ReadByte();
+            if (mode > (byte)Session.SessionMode.TradeRegion)
+                throw new ProtocolException("Unknown session mode " + mode + ".");
+            Mode = (Session.SessionMode)mode;
         }
     }
 }

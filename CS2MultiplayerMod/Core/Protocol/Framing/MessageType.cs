@@ -49,5 +49,11 @@ namespace CS2MultiplayerMod.Core.Protocol
 
         MapPing = 15,
         StateRepair = 16,
+
+        /// <summary>Client -> host, trade-region sessions only: what a city traded in the current window.</summary>
+        TradeReport = 17,
+
+        /// <summary>Host -> everyone, trade-region sessions only: the outcome of one trade window.</summary>
+        TradeSettlement = 18,
     }
 }

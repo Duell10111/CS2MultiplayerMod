@@ -72,6 +72,8 @@ namespace CS2MultiplayerMod.Game
                     return L10n.T(L10n.Key.StateConnecting);
                 if (_session.Role == SessionRole.Host && _worldSyncBarrierActive)
                     return HostWorldSyncTitle();
+                string tradeTitle = TradeRegionTitle();
+                if (tradeTitle != null) return tradeTitle;
                 if (_session.Role == SessionRole.Client)
                 {
                     switch (_phase)
@@ -110,6 +112,8 @@ namespace CS2MultiplayerMod.Game
                         : FriendlyFaultSummary(_lastFault);
                 if (_session.Role == SessionRole.Host && _worldSyncBarrierActive)
                     return HostWorldSyncDetail();
+                string tradeDetail = TradeRegionDetail();
+                if (tradeDetail != null) return tradeDetail;
                 if (_session.Role == SessionRole.Client &&
                     (_session.Status == SessionStatus.Connecting ||
                      _phase != ClientWorldPhase.InSession))
