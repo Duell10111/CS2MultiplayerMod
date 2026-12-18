@@ -44,6 +44,18 @@ const RESOURCE = [
 const SEWAGE = 2;
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
+const num = (n: number) => n.toLocaleString(undefined, {
+    maximumFractionDigits: n < 10 ? 2 : n < 100 ? 1 : 0,
+});
+const ELECTRICITY = 0;
+// Average rate, as the info views show it.
+const rate = (resource: number, n: number) => resource !== ELECTRICITY
+    ? num(n) + " m³"
+    : n >= 1000 ? num(n / 1000) + " MW" : num(n) + " kW";
+// Amount over a settlement period.
+const amount = (resource: number, n: number) => resource !== ELECTRICITY
+    ? num(n) + " m³"
+    : n >= 1000 ? num(n / 1000) + " MWh" : num(n) + " kWh";
 const money = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "±") + "¢" + fmt(Math.abs(n));
 const format = (text: string, ...args: (string | number)[]) =>
     args.reduce<string>((acc, arg, i) => acc.split("{" + i + "}").join(String(arg)), text);
@@ -84,7 +96,7 @@ const s: Record<string, CSSProperties> = {
     icon: { width: "16rem", height: "16rem", marginRight: "6rem" },
     bars: { flex: 1, display: "flex", alignItems: "center", height: "10rem" },
     barHalf: { flex: 1, height: "10rem", backgroundColor: "rgba(0, 0, 0, 0.3)", display: "flex" },
-    value: { width: "70rem", textAlign: "right", fontSize: "12rem", color: "rgba(255, 255, 255, 0.85)" },
+    value: { width: "78rem", textAlign: "right", fontSize: "12rem", color: "rgba(255, 255, 255, 0.85)" },
     cityRow: {
         display: "flex",
         alignItems: "flex-start",
@@ -114,7 +126,7 @@ const FlowRow = ({ index, out, inn, scale, label }: {
                 <img src={r.icon} style={s.icon} />
                 {label}
             </div>
-            <div style={s.value}>{fmt(inn)}</div>
+            <div style={s.value}>{rate(index, inn)}</div>
             <div style={s.bars}>
                 <div style={{ ...s.barHalf, justifyContent: "flex-end", marginLeft: "6rem" }}>
                     <div style={{ width: inPct + "%", backgroundColor: "rgba(255, 138, 122, 0.85)" }} />
@@ -124,7 +136,7 @@ const FlowRow = ({ index, out, inn, scale, label }: {
                     <div style={{ width: outPct + "%", backgroundColor: r.color }} />
                 </div>
             </div>
-            <div style={{ ...s.value, textAlign: "left" }}>{fmt(out)}</div>
+            <div style={{ ...s.value, textAlign: "left" }}>{rate(index, out)}</div>
             <div style={{ width: "60rem", fontSize: "10.5rem", color: "rgba(255,255,255,0.5)" }}>
                 {sewage ? t("CS2MP.UI.Trade.Capacity", "spare") : ""}
             </div>
@@ -138,10 +150,10 @@ const describeCity = (city: TradeCity, names: string[], t: (k: string, f: string
         const sewage = r === SEWAGE;
         if (city.sold[r] > 0)
             parts.push(format(t(sewage ? "CS2MP.Trade.SewageTaken" : "CS2MP.Trade.Sold",
-                sewage ? "treated {1} {0} of other cities" : "{1} {0} sold"), names[r], fmt(city.sold[r])));
+                sewage ? "treated {1} {0} of other cities" : "{1} {0} sold"), names[r], amount(r, city.sold[r])));
         if (city.bought[r] > 0)
             parts.push(format(t(sewage ? "CS2MP.Trade.SewageHanded" : "CS2MP.Trade.Bought",
-                sewage ? "{1} {0} treated by other cities" : "{1} {0} bought"), names[r], fmt(city.bought[r])));
+                sewage ? "{1} {0} treated by other cities" : "{1} {0} bought"), names[r], amount(r, city.bought[r])));
     }
     return parts.length > 0 ? parts.join(", ") : "–";
 };

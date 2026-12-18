@@ -26,6 +26,10 @@ namespace CS2MultiplayerMod.Core.Trade
         /// <summary>The last settled period (0 before the first settlement).</summary>
         public long Period => _period;
 
+        /// <summary>What each city reported for the most recent settlement, for diagnostics.</summary>
+        public IList<RegionalMarket.Participant> LastParticipants { get; private set; } =
+            new List<RegionalMarket.Participant>();
+
         /// <summary>Cities with something to settle in the current window.</summary>
         public int PendingCount
         {
@@ -102,6 +106,7 @@ namespace CS2MultiplayerMod.Core.Trade
             }
 
             TradeSettlementMessage settlement = RegionalMarket.Settle(_period + 1, participants, prices);
+            LastParticipants = participants;
             _period++;
             foreach (var pair in _pending)
             {

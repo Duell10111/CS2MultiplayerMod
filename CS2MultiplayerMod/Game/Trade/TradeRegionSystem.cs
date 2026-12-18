@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using CS2MultiplayerMod.Core.Diagnostics;
 using CS2MultiplayerMod.Core.Protocol.Messages;
@@ -56,11 +57,13 @@ namespace CS2MultiplayerMod.Game.Trade
         private long _lastReportMs;
         private long _lastSettleMs;
         private long _lastAppliedPeriod;
-        private long _lastPanelMs = long.MinValue;
+        private long _lastPanelMs;
+        private bool _panelDirty = true;
         private long _sessionMoney;
 
         // What this city reported since the last settlement it received: the panel's "this period".
         private readonly TradeFlow[] _periodFlows = new TradeFlow[TradeResources.Count];
+        private int _periodTicks;
 
         /// <summary>The most recent settlement this machine received, for the trade panel.</summary>
         public TradeSettlementMessage LastSettlement { get; private set; }
@@ -115,9 +118,10 @@ namespace CS2MultiplayerMod.Game.Trade
             for (int i = 0; i < _settlements.Count; i++) Apply(service, session, _settlements[i]);
             _settlements.Clear();
 
-            if (now - _lastPanelMs >= PanelRefreshMs)
+            if (_panelDirty || now - _lastPanelMs >= PanelRefreshMs)
             {
                 _lastPanelMs = now;
+                _panelDirty = false;
                 service.SetTradeJson(BuildPanelJson(session, now));
             }
         }
@@ -133,7 +137,7 @@ namespace CS2MultiplayerMod.Game.Trade
             service.SetTradeStatus(null);
             _lastReportMs = service.NowMs;
             _lastSettleMs = service.NowMs;
-            _lastPanelMs = long.MinValue;
+            _panelDirty = true;
             _sampler.TakeSamples(); // nothing traded before the session counts
             if (_observer == null)
             {
@@ -166,7 +170,8 @@ namespace CS2MultiplayerMod.Game.Trade
 
         private void SendReport(MultiplayerSession session)
         {
-            TradeFlow[] flows = _sampler.TakeSamples();
+            TradeFlow[] flows = _sampler.TakeSamples(out int ticks);
+            _periodTicks += ticks;
             bool any = false;
             for (int r = 0; r < flows.Length; r++) any |= flows[r].Export != 0 || flows[r].Import != 0;
             if (!any) return;
@@ -184,10 +189,8 @@ namespace CS2MultiplayerMod.Game.Trade
                 _periodFlows[r].Export += flows[r].Export;
                 _periodFlows[r].Import += flows[r].Import;
             }
-            SyncLog.Detail(LogTopic.Session, "Trade report #" + report.Sequence + ": electricity out " +
-                Units(flows[0].Export) + " in " + Units(flows[0].Import) + ", water out " +
-                Units(flows[1].Export) + " in " + Units(flows[1].Import) + ", sewage capacity " +
-                Units(flows[2].Export) + " sent out " + Units(flows[2].Import) + ".");
+            SyncLog.Detail(LogTopic.Session, "Trade report #" + report.Sequence + " (" + ticks + " ticks): " +
+                FlowsText(flows) + ".");
         }
 
         private void Settle(MultiplayerSession session)
@@ -196,8 +199,12 @@ namespace CS2MultiplayerMod.Game.Trade
             TradeSettlementMessage settlement = _coordinator.Settle(CurrentPrices());
             if (settlement == null) return;
             session.BroadcastTradeSettlement(settlement);
+            var cities = new StringBuilder();
+            foreach (RegionalMarket.Participant p in _coordinator.LastParticipants)
+                cities.Append(" | ").Append(string.IsNullOrEmpty(p.CityName) ? p.PlayerName : p.CityName)
+                      .Append(": ").Append(FlowsText(p.Flows));
             SyncLog.Event(LogTopic.Session, "Trade period " + settlement.Period + " settled for " +
-                settlement.Entries.Count + " cit" + (settlement.Entries.Count == 1 ? "y" : "ies") + ".");
+                settlement.Entries.Count + " cit" + (settlement.Entries.Count == 1 ? "y" : "ies") + cities + ".");
         }
 
         /// <summary>
@@ -226,7 +233,7 @@ namespace CS2MultiplayerMod.Game.Trade
             _lastAppliedPeriod = settlement.Period;
             LastSettlement = settlement;
             ClearPeriodFlows();
-            _lastPanelMs = long.MinValue; // refresh the panel now
+            _panelDirty = true; // refresh the panel now
 
             TradeSettlementEntry mine = settlement.Find(session.LocalPlayerId);
             if (mine == null)
@@ -257,11 +264,26 @@ namespace CS2MultiplayerMod.Game.Trade
         private void ClearPeriodFlows()
         {
             for (int r = 0; r < _periodFlows.Length; r++) _periodFlows[r] = default;
+            _periodTicks = 0;
         }
 
-        private static string Units(long raw) => ((long)(raw / TradeSamplerSystem.RawPerUnit)).ToString("N0");
+        /// <summary>An amount over time: kWh/MWh for electricity, m³ for water and sewage.</summary>
+        private static string Amount(int resource, long raw)
+        {
+            double value = raw * TradeSamplerSystem.HoursPerSample;
+            if (resource != (int)TradeResource.Electricity)
+                return value.ToString(value < 10 ? "N1" : "N0") + " m³";
+            return value >= 1000
+                ? (value / 1000).ToString(value < 10_000 ? "N2" : "N1") + " MWh"
+                : value.ToString(value < 10 ? "N2" : value < 100 ? "N1" : "N0") + " kWh";
+        }
 
-        private static long UnitsOf(long raw) => (long)(raw / TradeSamplerSystem.RawPerUnit);
+        private static string FlowsText(TradeFlow[] f) =>
+            "power out " + Amount(0, f[0].Export) + " in " + Amount(0, f[0].Import) +
+            ", water out " + Amount(1, f[1].Export) + " in " + Amount(1, f[1].Import) +
+            ", sewage spare " + Amount(2, f[2].Export) + " sent " + Amount(2, f[2].Import);
+
+        private static string Num(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
         /// <summary>One line for the session feed, or null when this city traded nothing with players.</summary>
         private static string Describe(TradeSettlementEntry entry)
@@ -282,16 +304,16 @@ namespace CS2MultiplayerMod.Game.Trade
             string soldKey, string boughtKey, string nameKey)
         {
             int r = (int)resource;
-            long sold = UnitsOf(entry.Sold[r]);
-            long bought = UnitsOf(entry.Bought[r]);
-            if (sold > 0) parts.Add(L10n.F(soldKey, L10n.T(nameKey), sold.ToString("N0")));
-            if (bought > 0) parts.Add(L10n.F(boughtKey, L10n.T(nameKey), bought.ToString("N0")));
+            if (entry.Sold[r] > 0) parts.Add(L10n.F(soldKey, L10n.T(nameKey), Amount(r, entry.Sold[r])));
+            if (entry.Bought[r] > 0) parts.Add(L10n.F(boughtKey, L10n.T(nameKey), Amount(r, entry.Bought[r])));
         }
 
         /// <summary>
         /// The trade panel's snapshot:
         /// <c>{isHost, period, nextSettle, sessionMoney, lastMoney, own:[{out,in}x3],
-        /// cities:[{name, player, local, sold:[x3], bought:[x3], money}]}</c>, amounts in game units.
+        /// cities:[{name, player, local, sold:[x3], bought:[x3], money}]}</c>. <c>own</c> holds this
+        /// period's average rates (kW, as the info views show them), <c>sold</c>/<c>bought</c> amounts over
+        /// time (kWh, m³).
         /// </summary>
         private string BuildPanelJson(MultiplayerSession session, long now)
         {
@@ -315,8 +337,9 @@ namespace CS2MultiplayerMod.Game.Trade
             for (int r = 0; r < _periodFlows.Length; r++)
             {
                 if (r > 0) sb.Append(',');
-                sb.Append("{\"out\":").Append(UnitsOf(_periodFlows[r].Export))
-                  .Append(",\"in\":").Append(UnitsOf(_periodFlows[r].Import)).Append('}');
+                double ticks = Math.Max(1, _periodTicks);
+                sb.Append("{\"out\":").Append(Num(_periodFlows[r].Export / ticks))
+                  .Append(",\"in\":").Append(Num(_periodFlows[r].Import / ticks)).Append('}');
             }
             sb.Append("],\"cities\":[");
             if (LastSettlement != null)
@@ -332,10 +355,10 @@ namespace CS2MultiplayerMod.Game.Trade
                     sb.Append(",\"local\":").Append(e.PlayerId == session.LocalPlayerId ? "true" : "false")
                       .Append(",\"sold\":[");
                     for (int r = 0; r < TradeResources.Count; r++)
-                        sb.Append(r > 0 ? "," : "").Append(UnitsOf(e.Sold[r]));
+                        sb.Append(r > 0 ? "," : "").Append(Num(e.Sold[r] * TradeSamplerSystem.HoursPerSample));
                     sb.Append("],\"bought\":[");
                     for (int r = 0; r < TradeResources.Count; r++)
-                        sb.Append(r > 0 ? "," : "").Append(UnitsOf(e.Bought[r]));
+                        sb.Append(r > 0 ? "," : "").Append(Num(e.Bought[r] * TradeSamplerSystem.HoursPerSample));
                     sb.Append("],\"money\":").Append(e.MoneyDelta).Append('}');
                 }
             }

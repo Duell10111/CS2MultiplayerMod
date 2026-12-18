@@ -90,6 +90,7 @@ const ICON_GEAR = "Media/Glyphs/Gear.svg";
 const ICON_BACK = "Media/Glyphs/ArrowLeft.svg";
 const ICON_CLOSE = "Media/Glyphs/Close.svg";
 const ICON_CHECK = "Media/Glyphs/Checkmark.svg";
+const ICON_TRADE = "Media/Glyphs/Money.svg";
 
 // ---- Bindings (in addition to the ones the join dialog already uses) ---------
 
@@ -133,7 +134,7 @@ const playerList$ = bindValue<string>(GROUP, "playerList", "[]");
 const pendingJoins$ = bindValue<string>(GROUP, "pendingJoins", "[]");
 const pendingResyncs$ = bindValue<string>(GROUP, "pendingResyncs", "[]");
 
-type HubView = "chat" | "session";
+type HubView = "chat" | "session" | "trade";
 
 const MAX_CHAT_LENGTH = 500;
 
@@ -1292,7 +1293,6 @@ const SessionView = ({ entries, players, view, compact }: {
     const topBlock = (
         <>
             {view === "chat" ? <PlayerList players={players} /> : null}
-            {view === "chat" ? <TradePanel /> : null}
             {showActivity ? (
                 <>
                     <TransferProgress
@@ -1441,7 +1441,9 @@ const SessionView = ({ entries, players, view, compact }: {
     return (
         <PanelBody
             top={!compact && (view === "chat" || showActivity) ? topBlock : undefined}
-            middle={!compact && view === "session" ? sessionView : chatFeed}
+            middle={!compact && view === "session" ? sessionView
+                : !compact && view === "trade" ? <div style={styles.scrollArea}><TradePanel /></div>
+                : chatFeed}
             bottom={compact || view === "chat" ? bottomBlock : undefined}
         />
     );
@@ -1633,7 +1635,10 @@ export const MultiplayerPanel = ({ entries, players, view, onView, geometry, onG
         ? t("CS2MP.UI.Chat", "Chat")
         : inSession && view === "session"
             ? t(LOC.sessionControls, "Session controls")
-            : t(LOC.multiplayer, "Multiplayer");
+            : inSession && view === "trade"
+                ? t("CS2MP.UI.Trade.Header", "Regional trade")
+                : t(LOC.multiplayer, "Multiplayer");
+    const tradeActive = useValue(tradeState$) !== "";
 
     return (
         <Portal>
@@ -1643,7 +1648,7 @@ export const MultiplayerPanel = ({ entries, players, view, onView, geometry, onG
                     ...(minimized ? { backgroundColor: "rgba(20, 27, 34, 0.78)" } : {}),
                     transition: "background-color 180ms ease-out",
                 }} onMouseDown={(e) => beginDrag(e, "move")}>
-                    <div style={{ ...styles.headerLeading, width: inSession ? minimized ? "68rem" : "102rem" : "34rem" }}>
+                    <div style={{ ...styles.headerLeading, width: inSession ? minimized ? "68rem" : tradeActive ? "136rem" : "102rem" : "34rem" }}>
                         {inSession && !minimized && view !== "chat" ? <HeaderIconButton
                             src={ICON_BACK}
                             tooltip={t(LOC.back, "Back")}
@@ -1652,6 +1657,12 @@ export const MultiplayerPanel = ({ entries, players, view, onView, geometry, onG
                     </div>
                     <div style={styles.headerTitle}>{title}</div>
                     <div style={styles.headerActions}>
+                        {inSession && !minimized && tradeActive ? <HeaderIconButton
+                            src={ICON_TRADE}
+                            tooltip={t("CS2MP.UI.Trade.Header", "Regional trade")}
+                            selected={view === "trade"}
+                            onSelect={() => onView(view === "trade" ? "chat" : "trade")}
+                        /> : null}
                         {inSession && !minimized ? <HeaderIconButton
                             src={ICON_GEAR}
                             tooltip={t(LOC.sessionControls, "Session controls")}

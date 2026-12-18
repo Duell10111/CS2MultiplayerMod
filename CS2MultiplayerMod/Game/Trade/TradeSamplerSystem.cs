@@ -29,6 +29,13 @@ namespace CS2MultiplayerMod.Game.Trade
 
         // Raw samples since the last TakeSamples, per TradeResource.
         private readonly TradeFlow[] _pending = new TradeFlow[TradeResources.Count];
+        private int _ticks;
+
+        /// <summary>
+        /// Game hours per raw sample: a 128-frame tick is 1/2048 of an in-game day, so a rate summed
+        /// over ticks times 24/2048 is an amount over hours (kWh for electricity).
+        /// </summary>
+        public const double HoursPerSample = 24.0 / RawPerUnit;
 
         protected override void OnCreate()
         {
@@ -56,6 +63,7 @@ namespace CS2MultiplayerMod.Game.Trade
                 return;
             }
 
+            _ticks++;
             Add(TradeResource.Electricity, _electricity.export, _electricity.import);
             Add(TradeResource.FreshWater, _water.freshExport, _water.freshImport);
             int spareTreatment = _waterStatistics.sewageCapacity - _waterStatistics.sewageConsumption;
@@ -63,9 +71,13 @@ namespace CS2MultiplayerMod.Game.Trade
         }
 
         /// <summary>Hands over everything sampled since the previous call and starts afresh.</summary>
-        public TradeFlow[] TakeSamples()
+        public TradeFlow[] TakeSamples() => TakeSamples(out _);
+
+        /// <summary>As <see cref="TakeSamples()"/>, also giving how many vanilla ticks were summed.</summary>
+        public TradeFlow[] TakeSamples(out int ticks)
         {
             var taken = (TradeFlow[])_pending.Clone();
+            ticks = _ticks;
             Clear();
             return taken;
         }
@@ -80,6 +92,7 @@ namespace CS2MultiplayerMod.Game.Trade
         private void Clear()
         {
             for (int r = 0; r < _pending.Length; r++) _pending[r] = default;
+            _ticks = 0;
         }
 
         private static long Clamp(long value) =>
