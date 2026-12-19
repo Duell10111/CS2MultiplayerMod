@@ -346,6 +346,13 @@ namespace CS2MultiplayerMod
         public bool TradeRegion { get; set; } = false;
 
         /// <summary>
+        /// Trade region: whether other players may visit a copy of this city (a look-only visit; nothing they
+        /// do is saved). Switched in the trade view.
+        /// </summary>
+        [SettingsUIHidden]
+        public bool TradeAllowVisits { get; set; } = true;
+
+        /// <summary>
         /// Host switch for the simulation half of the session, announced in the handshake. Player edits are
         /// unaffected. Off, each city grows, houses, employs and shows demand locally, and none of the
         /// population-scaled correction work runs. Shown only in the in-game session settings.

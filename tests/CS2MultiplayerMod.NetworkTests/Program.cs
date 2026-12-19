@@ -56,6 +56,7 @@ MapPingChecks.Run();
 ReconnectChecks.Run();
 SmartResyncChecks.Run();
 TradeChecks.Run();
+CityVisitChecks.Run();
 Console.WriteLine("Network regression checks passed.");
 
 static void CheckSplit(string text, string host, int port)

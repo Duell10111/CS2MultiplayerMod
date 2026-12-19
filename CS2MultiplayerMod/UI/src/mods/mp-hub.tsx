@@ -35,6 +35,7 @@ import { VersionWarningBanner } from "mods/version-banner";
 import { MULTIPLAYER_HEADER_HEIGHT, MULTIPLAYER_PANEL_CORNERS } from "mods/multiplayer-theme";
 import { ChatEntry, groupChatMessages } from "mods/chat-grouping";
 import { TradePanel, tradeState$ } from "mods/trade-panel";
+import { CityCards } from "mods/trade-cities";
 import hubClasses from "./mp-hub.module.scss";
 
 // Keys from the mod's locales/<lang>.properties.
@@ -1442,7 +1443,7 @@ const SessionView = ({ entries, players, view, compact }: {
         <PanelBody
             top={!compact && (view === "chat" || showActivity) ? topBlock : undefined}
             middle={!compact && view === "session" ? sessionView
-                : !compact && view === "trade" ? <div style={styles.scrollArea}><TradePanel /></div>
+                : !compact && view === "trade" ? <div style={styles.scrollArea}><CityCards /><TradePanel /></div>
                 : chatFeed}
             bottom={compact || view === "chat" ? bottomBlock : undefined}
         />

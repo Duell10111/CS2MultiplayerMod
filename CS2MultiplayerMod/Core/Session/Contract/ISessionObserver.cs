@@ -49,6 +49,21 @@ namespace CS2MultiplayerMod.Core.Session
         /// <summary>Trade region: a settled trade window (on the host too, for its own city).</summary>
         void OnTradeSettlementReceived(TradeSettlementMessage settlement);
 
+        /// <summary>Trade region: a player's city card (also this player's own). <see cref="CityInfoMessage.Present"/> false: they left.</summary>
+        void OnCityInfoReceived(CityInfoMessage info);
+
+        /// <summary>Trade region, visited player: someone asks to visit this city. Answer with Accept/RefuseVisit.</summary>
+        void OnVisitRequested(long transferId, int requesterId, string requesterName);
+
+        /// <summary>Trade region, visited player: the visitor gave up; stop preparing the copy.</summary>
+        void OnVisitCanceled(long transferId);
+
+        /// <summary>Trade region, visitor: the visited player accepted or refused.</summary>
+        void OnVisitAnswered(VisitControlMessage answer);
+
+        /// <summary>Trade region, visitor: the complete copy of the visited city.</summary>
+        void OnVisitReceived(int sourcePlayerId, long transferId, byte[] data);
+
         void OnError(string message);
     }
 
@@ -74,6 +89,11 @@ namespace CS2MultiplayerMod.Core.Session
         public virtual void OnStateRepairReceived(StateRepairMessage message) { }
         public virtual void OnTradeReportReceived(TradeReportMessage report) { }
         public virtual void OnTradeSettlementReceived(TradeSettlementMessage settlement) { }
+        public virtual void OnCityInfoReceived(CityInfoMessage info) { }
+        public virtual void OnVisitRequested(long transferId, int requesterId, string requesterName) { }
+        public virtual void OnVisitCanceled(long transferId) { }
+        public virtual void OnVisitAnswered(VisitControlMessage answer) { }
+        public virtual void OnVisitReceived(int sourcePlayerId, long transferId, byte[] data) { }
         public virtual void OnError(string message) { }
     }
 }

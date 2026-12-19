@@ -475,11 +475,14 @@ namespace CS2MultiplayerMod.Game
                     _service.SetPhase(ClientWorldPhase.None);
                     _service._remotePlayers.Clear();
                     _service._mapPings.Clear();
+                    _service.ClearTradeCities();
                     _service.StopFollowingPlayer();
                 }
 
                 // The status view owns connection guidance and transfer progress. The activity
                 // history gets one concise lifecycle event, rather than paragraphs in player chat.
+                if (status == SessionStatus.Connected) _service.ClearTradeCities();
+
                 if (status == SessionStatus.Connected && _service._session.Role == SessionRole.Host)
                 {
                     _service.AppendSessionActivity(L10n.T("CS2MP.Activity.Hosting"));
@@ -532,6 +535,13 @@ namespace CS2MultiplayerMod.Game
             {
                 if (channel == MapChannel) _service.LoadReceivedMap(transferId, data);
             }
+            public override void OnCityInfoReceived(CityInfoMessage info) => _service.RecordCityInfo(info);
+            public override void OnVisitRequested(long transferId, int requesterId, string requesterName) =>
+                _service.HandleVisitRequest(transferId, requesterId, requesterName);
+            public override void OnVisitCanceled(long transferId) => _service.HandleVisitCanceled(transferId);
+            public override void OnVisitAnswered(VisitControlMessage answer) => _service.HandleVisitAnswer(answer);
+            public override void OnVisitReceived(int sourcePlayerId, long transferId, byte[] data) =>
+                _service.HandleVisitCopy(sourcePlayerId, data);
             public override void OnWorldSyncControl(WorldSyncStage stage, long epoch,
                 float resumeSpeed, Core.Networking.ConnectionId connection) =>
                     _service.HandleWorldSyncControl(stage, epoch, resumeSpeed);

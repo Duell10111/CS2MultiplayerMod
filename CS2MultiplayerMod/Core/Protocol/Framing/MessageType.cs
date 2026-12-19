@@ -55,5 +55,14 @@ namespace CS2MultiplayerMod.Core.Protocol
 
         /// <summary>Host -> everyone, trade-region sessions only: the outcome of one trade window.</summary>
         TradeSettlement = 18,
+
+        /// <summary>Either direction via the host, trade-region sessions only: one city's card.</summary>
+        CityInfo = 19,
+
+        /// <summary>Either direction via the host, trade-region sessions only: ask for, answer or cancel a visit.</summary>
+        VisitControl = 20,
+
+        /// <summary>Visited player -> host -> visitor, trade-region sessions only: one slice of a city copy.</summary>
+        VisitChunk = 21,
     }
 }

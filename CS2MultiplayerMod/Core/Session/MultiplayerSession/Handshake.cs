@@ -196,6 +196,7 @@ namespace CS2MultiplayerMod.Core.Session
                 (string.IsNullOrEmpty(peer.BuildId) ? "?" : peer.BuildId) + ", game " +
                 (string.IsNullOrEmpty(peer.GameVersion) ? "?" : peer.GameVersion) + ".");
             NotifyPeerJoined(peer);
+            ReplayCityInfos(connection);
 
             // Clients get no OnPeerJoined for each other; this line is how they learn of joins.
             string notice = peer.Name + " joined.";

@@ -8,6 +8,10 @@ namespace CS2MultiplayerMod.Core.Session
         internal long? LastMapPingMs;
         /// <summary>Host only, trade region: when this peer's last trade report was accepted.</summary>
         internal long? LastTradeReportMs;
+        /// <summary>Host only, trade region: when this peer's last city card was accepted.</summary>
+        internal long? LastCityInfoMs;
+        /// <summary>Host only, trade region: when this peer last asked to visit a city.</summary>
+        internal long? LastVisitRequestMs;
         internal long PendingStateRequestId;
         internal Protocol.Messages.StateDigest[] PendingStateDigests;
         internal long ActiveStateRepairId;

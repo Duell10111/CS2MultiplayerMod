@@ -54,6 +54,9 @@ namespace CS2MultiplayerMod.Game
         /// <summary>Any load other than our own incoming world takes this machine out of the session.</summary>
         internal void HandleWorldTransition(Purpose purpose, GameMode mode)
         {
+            // A trade-region visit loads worlds of its own; anything else ends it.
+            NoteTradeVisitTransition(mode);
+
             // Consume the claim first: a host world queued before the host vanished still belongs to the
             // dead session.
             if (mode.IsGame() && ConsumeExpectedWorldLoad())

@@ -11,6 +11,7 @@ using CS2MultiplayerMod.Localization;
 using Game;
 using Game.City;
 using Game.Prefabs;
+using Game.SceneFlow;
 using Game.Simulation;
 using Unity.Entities;
 
@@ -69,6 +70,9 @@ namespace CS2MultiplayerMod.Game.Trade
         private bool _panelDirty = true;
         private long _sessionMoney;
 
+        // Money settled while this player visits another city: booked once the own city is open again.
+        private long _deferredMoney;
+
         // What this city reported since the last settlement it received: the panel's "this period".
         private readonly TradeFlow[] _periodFlows = new TradeFlow[TradeResources.Count];
         private int _periodTicks;
@@ -97,6 +101,15 @@ namespace CS2MultiplayerMod.Game.Trade
         protected override void OnUpdate()
         {
             MultiplayerService service = Mod.Service;
+            // Booked even after the session ended: the money was earned while visiting another city.
+            if (_deferredMoney != 0 && service != null && !service.TradeVisitAway && OwnCityOpen() &&
+                BookMoney(_deferredMoney))
+            {
+                SyncLog.Event(LogTopic.Session, "Trade region: booked " + _deferredMoney +
+                    " settled while visiting another city.");
+                _deferredMoney = 0;
+            }
+
             MultiplayerSession session = service?.Session;
             if (session == null || session.Status != SessionStatus.Connected || !session.IsTradeRegion)
             {
@@ -116,7 +129,8 @@ namespace CS2MultiplayerMod.Game.Trade
             if (now - _lastReportMs >= ReportIntervalMs)
             {
                 _lastReportMs = now;
-                SendReport(session);
+                // Nothing to report while visiting: the open world is another player's city.
+                if (!service.TradeVisitAway) SendReport(session);
             }
 
             if (session.Role == SessionRole.Host && now - _lastSettleMs >= SettleIntervalMs)
@@ -286,12 +300,11 @@ namespace CS2MultiplayerMod.Game.Trade
                 return;
             }
 
-            if (mine.MoneyDelta != 0 && !_moneyQuery.IsEmptyIgnoreFilter)
+            // While visiting, the open treasury is the visited copy's; keep the money for the own city.
+            if (mine.MoneyDelta != 0)
             {
-                Entity entity = _moneyQuery.GetSingletonEntity();
-                PlayerMoney money = EntityManager.GetComponentData<PlayerMoney>(entity);
-                money.Add((int)Math.Max(int.MinValue, Math.Min(int.MaxValue, mine.MoneyDelta)));
-                EntityManager.SetComponentData(entity, money);
+                if (service.TradeVisitAway) _deferredMoney += mine.MoneyDelta;
+                else BookMoney(mine.MoneyDelta);
             }
             _sessionMoney += mine.MoneyDelta;
 
@@ -302,6 +315,27 @@ namespace CS2MultiplayerMod.Game.Trade
                 : L10n.F("CS2MP.Trade.StatusNoMatch", settlement.Period));
             SyncLog.Event(LogTopic.Session, "Trade period " + settlement.Period + ": " +
                 (summary ?? "nothing matched with other players") + " (money " + mine.MoneyDelta + ").");
+        }
+
+        /// <summary>Adds <paramref name="delta"/> to the open city's treasury; false when no city is open.</summary>
+        private bool BookMoney(long delta)
+        {
+            if (_moneyQuery.IsEmptyIgnoreFilter) return false;
+            Entity entity = _moneyQuery.GetSingletonEntity();
+            PlayerMoney money = EntityManager.GetComponentData<PlayerMoney>(entity);
+            money.Add((int)Math.Max(int.MinValue, Math.Min(int.MaxValue, delta)));
+            EntityManager.SetComponentData(entity, money);
+            return true;
+        }
+
+        private static bool OwnCityOpen()
+        {
+            try
+            {
+                GameManager manager = GameManager.instance;
+                return manager != null && manager.gameMode.IsGame() && !manager.isGameLoading;
+            }
+            catch { return false; }
         }
 
         private void ClearPeriodFlows()

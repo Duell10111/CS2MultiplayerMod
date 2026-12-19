@@ -62,8 +62,9 @@ namespace CS2MultiplayerMod.Game.Trade
         protected override void OnUpdate()
         {
             MultiplayerService service = Mod.Service;
+            // While visiting another player's city the open world is not this player's: nothing to report.
             if (service == null || service.Session.Status != SessionStatus.Connected ||
-                !service.Session.IsTradeRegion)
+                !service.Session.IsTradeRegion || service.TradeVisitAway)
             {
                 Clear();
                 return;

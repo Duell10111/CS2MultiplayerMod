@@ -185,6 +185,26 @@ namespace CS2MultiplayerMod.Game
             // Trade region snapshot for the hub's trade view (empty outside a trade region).
             AddUpdateBinding(new GetterValueBinding<string>(Group, "tradeState",
                 () => Mod.Service != null ? Mod.Service.TradeJson : ""));
+            // Trade region city cards and the visit banner (empty when there is nothing to show).
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "tradeCities",
+                () => Mod.Service != null ? Mod.Service.TradeCitiesJson : ""));
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "tradeVisit",
+                () => Mod.Service != null ? Mod.Service.TradeVisitJson : ""));
+            AddUpdateBinding(new GetterValueBinding<bool>(Group, "tradeAllowVisits",
+                () => Mod.Setting == null || Mod.Setting.TradeAllowVisits));
+            AddBinding(new TriggerBinding<bool>(Group, "setTradeAllowVisits",
+                value =>
+                {
+                    if (Mod.Setting == null) return;
+                    Mod.Setting.TradeAllowVisits = value;
+                    Mod.Setting.ApplyAndSave();
+                }));
+            AddBinding(new TriggerBinding<int>(Group, "visitCity", id => Mod.Service?.RequestTradeVisit(id)));
+            AddBinding(new TriggerBinding(Group, "cancelVisit", () => Mod.Service?.CancelTradeVisit()));
+            AddBinding(new TriggerBinding(Group, "returnFromVisit", () => Mod.Service?.ReturnFromTradeVisit()));
+            AddBinding(new TriggerBinding(Group, "dismissVisitError", () => Mod.Service?.DismissTradeVisitError()));
+            AddBinding(new TriggerBinding(Group, "refreshCityPreview",
+                () => World.GetOrCreateSystemManaged<Trade.TradeCitySystem>().RequestPreview()));
             AddUpdateBinding(new GetterValueBinding<bool>(Group, "tradeRegion",
                 () => Mod.Setting != null && Mod.Setting.TradeRegion));
             AddBinding(new TriggerBinding<bool>(Group, "setTradeRegion",

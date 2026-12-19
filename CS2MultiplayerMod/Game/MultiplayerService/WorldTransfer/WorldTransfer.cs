@@ -60,12 +60,22 @@ namespace CS2MultiplayerMod.Game
                 throw new OperationCanceledException("The snapshot world or epoch is no longer active.");
         }
 
-        private async Task<BlobSource> SaveWorldSnapshot(World world, long epoch, CancellationToken cancellation)
+        private Task<BlobSource> SaveWorldSnapshot(World world, long epoch, CancellationToken cancellation)
         {
             ValidateSnapshotEpoch(world, epoch, cancellation);
             if (_session.Role != SessionRole.Host || _session.Status != SessionStatus.Connected)
                 throw new InvalidOperationException("Only a connected host can create a world snapshot.");
+            return SaveIsolatedSnapshot(world, () => ValidateSnapshotEpoch(world, epoch, cancellation), cancellation);
+        }
 
+        /// <summary>
+        /// Saves <paramref name="world"/> into a temporary database and reads the package back, leaving the
+        /// player's saves and Continue Game untouched. <paramref name="validate"/> throws when the snapshot is
+        /// no longer wanted; it runs again once the save completes.
+        /// </summary>
+        private async Task<BlobSource> SaveIsolatedSnapshot(World world, Action validate, CancellationToken cancellation)
+        {
+            validate();
             MenuUISystem menu = world != null
                 ? world.GetExistingSystemManaged<MenuUISystem>()
                 : null;
@@ -88,7 +98,7 @@ namespace CS2MultiplayerMod.Game
                     saveInfo,
                     snapshotDatabase,
                     (ScreenCaptureHelper.AsyncRequest)null);
-                ValidateSnapshotEpoch(world, epoch, cancellation);
+                validate();
                 if (!ReferenceEquals(manager, GameManager.instance))
                     throw new OperationCanceledException("The active game manager changed.");
                 if (!completed)

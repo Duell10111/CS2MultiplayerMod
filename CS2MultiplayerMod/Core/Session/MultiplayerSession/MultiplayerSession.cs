@@ -251,6 +251,9 @@ namespace CS2MultiplayerMod.Core.Session
             if (Status == SessionStatus.Connected)
             {
                 PumpStateRepairs(nowUnixMs);
+                _visitNowMs = nowUnixMs;
+                SweepVisits(nowUnixMs);
+                PumpVisitUpload();
                 PumpHeartbeats(nowUnixMs);
                 ReportCommandOverruns(nowUnixMs);
                 ReapTimedOutPeers(nowUnixMs);

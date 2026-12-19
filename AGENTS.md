@@ -81,27 +81,67 @@ coordinator and messages carry them; nothing goods-specific is on the wire.
 In a trade region (`MultiplayerSession.IsTradeRegion`):
 
 - the handshake carries `SessionMode` (`HandshakeResponse.Mode`, protocol version bumped to 85,
-  86 with goods);
+  86 with goods, 87 with city cards and visits);
 - no world is streamed (`BeginWorldSync` and resync requests are refused, `WorldResyncSystem` idles);
 - nothing is replicated (`GameplaySyncReady` and `SimulationSyncEnabled` are false);
 - autosave stays on;
 - the session **survives world changes**: a client may join from the main menu and then load its
   own city (`GameExit.HandleWorldTransition` / `PumpGameExit` skip the leave logic);
-- a shared-city host disconnects a peer that sends trade messages.
+- a shared-city host disconnects a peer that sends trade, city-card or visit messages.
+
+## City cards and visits
+
+Every player sees the other cities of the region and can visit a look-only copy of one.
+
+**City cards** (`CityInfoMessage`, `MessageType` 19): `TradeCitySystem` (UIUpdate) sends this city's
+card every 15 s: name, population and happiness (`Population` on the city entity), treasury
+(`PlayerMoney`), milestone (`MilestoneLevel`), whether visits are allowed (`Setting.TradeAllowVisits`,
+toggled in the trade view), whom the player is visiting, and a ~400x225 JPEG of the main camera view
+(`ScreenCaptureHelper` -> blit to ARGB32 -> `EncodeToJPG`, needs `UnityEngine.ImageConversionModule`).
+The picture is taken 8 s after a city opens, then every 5 min or on the "New picture" button, and is
+sent only when its version changes (cap 160 KiB, must start with the JPEG magic). The host stamps the
+sender, relays to the others, keeps the latest card per player with its picture and replays all cards
+to every join (`FinalizeJoin` -> `ReplayCityInfos`); a leave is broadcast as `Present = false`.
+Received pictures are written to `%TEMP%\CS2MP-Cities\<playerId>-<version>.jpg` and shown through a UI
+host location (`UIManager.defaultUISystem.AddHostLocation("cs2mp-cities", ...)`, URL
+`coui://cs2mp-cities/<file>`); see `Game/MultiplayerService/TradeCities.cs`.
+
+**Visits** (`VisitControlMessage` 20, `VisitChunkMessage` 21, session part in
+`Core/Session/MultiplayerSession/Visit.cs`): the visitor asks the host, the host opens a route with a
+transfer id and asks the visited player, who answers Accepted/Refused (a reason code, localized on the
+visitor's side) and then streams an isolated copy of the open city (`SaveIsolatedSnapshot`, the same
+temporary-database save the world sync uses, so the player's saves and Continue Game stay untouched).
+The host forwards each 256 KiB slice to the visitor and keeps nothing; clients upload at 2 MiB/s, below
+the host's per-client byte budget. One upload per player at a time, one request per 5 s, routes time
+out after 180 s. Game part (`Game/MultiplayerService/TradeVisit.cs`), states Requesting -> Downloading
+-> SavingOwn -> LoadingVisit -> Visiting -> Returning:
+- the own city is saved to the user save `_CS2MP_VisitReturn_<CityName>_` (letters/digits only,
+  replaced on every visit, visible in Load Game as the fallback after a crash);
+- the copy is staged as `_MP_TradeVisit_<localPlayerId>_` via `JoinMapLoader.StageAndLoad(..., name,
+  claimLoad: false)` (the loader is parameterized by name now) and deleted after the return;
+- while away: autosave paused (own flags, independent of upstream's), the default tool forced every
+  frame (no building), the sampler and trade reports idle, settled money kept in
+  `TradeRegionSystem._deferredMoney` and booked once the own city is open again (also after the
+  session ended), and the card repeats the own city's last figures with `VisitingPlayerId`;
+- the simulation keeps running in the copy (it is never saved);
+- our own loads are claimed with `_visitExpectLoad` in `HandleWorldTransition`; any other load or the
+  main menu while away ends the visit and tells the player the return save's name;
+- the in-game banner (`UI/src/mods/visit-banner.tsx`, registered on `"Game"`) shows progress, the way
+  back and errors.
 
 ## Where the code is
 
 | Area | Files |
 |---|---|
 | Mode | `Core/Session/Contract/SessionMode.cs`, `MultiplayerConfig.Mode`, `Setting.TradeRegion` |
-| Protocol | `Core/Protocol/Messages/Trade/*`, `MessageType` 17/18, `MessageCodec`, `ProtocolConstants` |
+| Protocol | `Core/Protocol/Messages/Trade/*`, `MessageType` 17/18 (trade), 19 (city card), 20/21 (visit), `MessageCodec`, `ProtocolConstants` |
 | Market (game-free) | `Core/Trade/TradeResource.cs`, `RegionalMarket.cs`, `TradeCoordinator.cs` |
-| Session plumbing | `Core/Session/MultiplayerSession/Trade.cs`, `Transport.cs`, `ISessionObserver.cs` |
-| Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, registered in `Mod.cs`; `Game/Trade/GoodsTrade.cs` (goods mapping, sampling, prices) |
-| Status and UI | `Game/MultiplayerService/Trade.cs`, `Ui/Status.cs`, `MultiplayerUISystem.cs` (`tradeState`, `tradeRegion`, `setTradeRegion`) |
-| Front end | `UI/src/mods/trade-panel.tsx`; `mp-hub.tsx` adds the host toggle and a `"trade"` hub view, opened by a money icon in the panel header (shown only while `tradeState` is non-empty) |
-| Strings | `Localization/locales/en.properties`, `de.properties` (`CS2MP.Trade.*`, `CS2MP.UI.Trade.*`) |
-| Tests | `tests/CS2MultiplayerMod.NetworkTests/TradeChecks.cs` |
+| Session plumbing | `Core/Session/MultiplayerSession/Trade.cs`, `CityInfo.cs`, `Visit.cs`, `Transport.cs`, `ISessionObserver.cs` |
+| Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, `Game/Trade/TradeCitySystem.cs` (own city card and picture), registered in `Mod.cs`; `Game/Trade/GoodsTrade.cs` (goods mapping, sampling, prices) |
+| Status and UI | `Game/MultiplayerService/Trade.cs`, `TradeCities.cs` (cards, pictures), `TradeVisit.cs` (visits), `Ui/Status.cs`, `MultiplayerUISystem.cs` (`tradeState`, `tradeRegion`, `setTradeRegion`, `tradeCities`, `tradeVisit`, `tradeAllowVisits`, `setTradeAllowVisits`, `visitCity`, `cancelVisit`, `returnFromVisit`, `dismissVisitError`, `refreshCityPreview`) |
+| Front end | `UI/src/mods/trade-panel.tsx`, `trade-cities.tsx` (city cards, rendered above the trade panel), `visit-banner.tsx`; `mp-hub.tsx` adds the host toggle and a `"trade"` hub view, opened by a money icon in the panel header (shown only while `tradeState` is non-empty) |
+| Strings | `Localization/locales/en.properties`, `de.properties` (`CS2MP.Trade.*`, `CS2MP.UI.Trade.*`, `CS2MP.UI.Cities.*`, `CS2MP.UI.Visit.*`, `CS2MP.Visit.*`) |
+| Tests | `tests/CS2MultiplayerMod.NetworkTests/TradeChecks.cs`, `CityVisitChecks.cs` |
 
 Rules from upstream that apply: `MessageType` is append-only; every new message needs a size cap in
 `MessageCodec`; bump `ProtocolVersion` on any wire change; `Core` must stay free of game references
@@ -137,7 +177,9 @@ so it can be tested on .NET 9.
   uncommitted changes unless `-AllowDirty`; `-NoBuild` packs the last Release build. `-Publish`
   (never with uncommitted changes) copies the ZIP to `builds/` of the **private** repo
   `..\CS2Multiplayer-Build` (GitHub `Duell10111/CS2Multiplayer-Build`, temporary, to be deleted
-  later), rewrites its `README.md` (newest build, guide, list), commits and pushes; `-NoPush` stops
+  later), unpacks the newest build into `CS2MultiplayerMod/` at that repo's root (testers clone the
+  repo into their Mods folder and update with `git pull`; `.gitattributes` `* -text` keeps files
+  byte-identical), rewrites its `README.md` (newest build, git/ZIP install, guide, list), commits and pushes; `-NoPush` stops
   after the commit. Only share privately and only once upstream allows it (license).
 
 ## Manual test setup
@@ -180,6 +222,14 @@ a city keeps the session; settlements run every 30 s for both cities; electricit
 Goods trade implemented (2026-12-18, committed 2026-12-19): compiles, UI type-checks, NetworkTests
 pass (with new goods/size checks), **not run in game yet**.
 
+City cards and visits implemented (committed 2026-12-19): compiles, builds and deploys, UI
+type-checks, NetworkTests pass (new `CityVisitChecks`: codec, relay, replay, cooldowns, visit routes
+with host and clients, cancel, leave), **not run in game yet**. Verify first: the picture (colors,
+orientation, whether `coui://cs2mp-cities/` serves it), the figures, a full visit both ways (client
+visits host, host visits client), the hitch on the visited side while it saves, the return save in
+Load Game, deferred money after a visit, and what happens when the copy needs assets the visitor
+lacks. The upstream log lines of `JoinMapLoader` still say "host world" during a visit.
+
 Not yet verified: a settlement with real money (multi-MW import), water and sewage trade, more than
 two players, a client leaving and rejoining mid-period. Goods: the `ImportExport` sign (compare the
 trade tab with the vanilla production/outside-connection view of a city that clearly imports e.g.
@@ -196,6 +246,8 @@ Ideas / next steps:
   companies) would need game patches;
 - a strict cap so a city cannot "sell" more than it physically exports (currently re-pricing only);
 - show trade partners and prices in the panel; a history chart;
+- visits: start at the visited player's camera position, a cached copy for several visitors in a
+  row;
 - a button that opens Load Game when connected without a city;
 - report upstream's `tools/` `.gitignore` bug separately.
 

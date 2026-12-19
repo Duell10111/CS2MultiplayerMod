@@ -22,7 +22,15 @@ namespace CS2MultiplayerMod.Game
         private const string SaveExtension = ".cok";
 
         /// <summary>True when a load started; false means staged but not loading, which the caller recovers.</summary>
-        public static bool StageAndLoad(byte[] saveBytes, IModLogger log)
+        public static bool StageAndLoad(byte[] saveBytes, IModLogger log) =>
+            StageAndLoad(saveBytes, log, TransientName, claimLoad: true);
+
+        /// <summary>
+        /// Stages <paramref name="saveBytes"/> under the fixed name <paramref name="name"/> and loads it. With
+        /// <paramref name="claimLoad"/> the load counts as the session's own host world (see
+        /// <see cref="MultiplayerService.ExpectOwnWorldLoad"/>); a trade-region visit passes false.
+        /// </summary>
+        internal static bool StageAndLoad(byte[] saveBytes, IModLogger log, string name, bool claimLoad)
         {
             if (saveBytes == null || saveBytes.Length == 0)
             {
@@ -36,10 +44,10 @@ namespace CS2MultiplayerMod.Game
             try
             {
                 // Drop the previous transient world first, so a stale registration cannot shadow this one.
-                DeleteTransient(log);
+                DeleteStaged(log, name);
 
                 Directory.CreateDirectory(dir);
-                string path = Path.Combine(dir, TransientName + SaveExtension);
+                string path = Path.Combine(dir, name + SaveExtension);
                 File.WriteAllBytes(path, saveBytes);
                 log.Detail(LogTopic.WorldTransfer, "Host world staged at '" +
                     Diagnostics.LogPaths.Redact(path) + "' (" + (saveBytes.Length / 1024) +
@@ -49,8 +57,8 @@ namespace CS2MultiplayerMod.Game
 
                 // Claim the load first, including the manual fallback below, so the session watcher does not read
                 // it as leaving.
-                if (Mod.Service != null) Mod.Service.ExpectOwnWorldLoad();
-                return TryLoad(log);
+                if (claimLoad && Mod.Service != null) Mod.Service.ExpectOwnWorldLoad();
+                return TryLoad(log, name);
             }
             catch (Exception ex)
             {
@@ -59,15 +67,15 @@ namespace CS2MultiplayerMod.Game
             }
         }
 
-        private static bool TryLoad(IModLogger log)
+        private static bool TryLoad(IModLogger log, string name)
         {
             try
             {
                 // The game indexes a new .cok only on window focus, which a joining player never changes, so the
                 // join would stall at 100%. Register it now, as the watcher would.
-                RegisterStagedSave(log);
+                RegisterStagedSave(log, name);
 
-                SaveGameMetadata metadata = FindStagedSave();
+                SaveGameMetadata metadata = FindSave(name);
                 if (metadata != null)
                 {
                     GameManager.instance.Load(GameMode.Game, Purpose.LoadGame, metadata);
@@ -77,13 +85,13 @@ namespace CS2MultiplayerMod.Game
 
                 log.Warn(LogTopic.WorldTransfer,
                     "Host world staged but could not be registered with the save index. " +
-                    "Run /sync to retry, or load '" + TransientName + "' from Load Game.");
+                    "Run /sync to retry, or load '" + name + "' from Load Game.");
                 return false;
             }
             catch (Exception ex)
             {
                 log.Error(LogTopic.WorldTransfer, "Auto-load failed: " + ex.Message +
-                    " - the world is staged as '" + TransientName + "' to load manually.");
+                    " - the world is staged as '" + name + "' to load manually.");
                 return false;
             }
         }
@@ -92,7 +100,7 @@ namespace CS2MultiplayerMod.Game
         /// Adds the transient .cok to the user data source as a package asset, as the file watcher does on a
         /// new save, so it is loadable immediately. Only ever the fixed <c>_MP_JoinSession.cok</c>.
         /// </summary>
-        private static void RegisterStagedSave(IModLogger log)
+        private static void RegisterStagedSave(IModLogger log, string name)
         {
             string dir = SavesDirectory();
             if (dir == null) return;
@@ -100,7 +108,7 @@ namespace CS2MultiplayerMod.Game
             try
             {
                 // As the watcher does: the real forward-slashed path, unescaped.
-                string fullPath = Path.Combine(dir, TransientName + SaveExtension).Replace('\\', '/');
+                string fullPath = Path.Combine(dir, name + SaveExtension).Replace('\\', '/');
                 string fileDir = Path.GetDirectoryName(fullPath)?.Replace('\\', '/');
                 string fileName = Path.GetFileName(fullPath);
                 AssetDataPath entryPath = AssetDataPath.Create(fileDir, fileName, hasExtension: true, EscapeStrategy.None);
@@ -115,18 +123,21 @@ namespace CS2MultiplayerMod.Game
         }
 
         /// <summary>By URI containing the transient name: the package keeps the host's internal asset names.</summary>
-        private static SaveGameMetadata FindStagedSave()
+        internal static SaveGameMetadata FindSave(string name)
         {
             var filter = SearchFilter<SaveGameMetadata>.ByCondition(
                 m => m != null && m.id.uri != null &&
-                     m.id.uri.IndexOf(TransientName, StringComparison.OrdinalIgnoreCase) >= 0);
+                     m.id.uri.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
             foreach (SaveGameMetadata md in AssetDatabase.user.GetAssets(filter))
                 if (md != null) return md;
             return null;
         }
 
         /// <summary>Remove the transient world so the joining player keeps no local copy.</summary>
-        public static void DeleteTransient(IModLogger log)
+        public static void DeleteTransient(IModLogger log) => DeleteStaged(log, TransientName);
+
+        /// <summary>Removes the save staged under <paramref name="name"/>, indexed or not.</summary>
+        internal static void DeleteStaged(IModLogger log, string name)
         {
             // Deleting the indexed asset removes the .cok and .cid sidecar with the entry.
             bool removedViaIndex = false;
@@ -135,7 +146,7 @@ namespace CS2MultiplayerMod.Game
                 var doomed = new List<SaveGameMetadata>();
                 var filter = SearchFilter<SaveGameMetadata>.ByCondition(
                     m => m != null && m.id.uri != null &&
-                         m.id.uri.IndexOf(TransientName, StringComparison.OrdinalIgnoreCase) >= 0);
+                         m.id.uri.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
                 foreach (SaveGameMetadata md in AssetDatabase.user.GetAssets(filter))
                     if (md != null) doomed.Add(md);
 
@@ -156,7 +167,7 @@ namespace CS2MultiplayerMod.Game
             {
                 string dir = SavesDirectory();
                 if (dir == null) return;
-                string path = Path.Combine(dir, TransientName + SaveExtension);
+                string path = Path.Combine(dir, name + SaveExtension);
                 bool removedFile = false;
                 if (File.Exists(path)) { File.Delete(path); removedFile = true; }
                 string cid = path + ".cid";

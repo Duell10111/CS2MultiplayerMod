@@ -46,6 +46,10 @@ namespace CS2MultiplayerMod.Core.Protocol
                 TradeReportMessage.MaxPayloadBytes);
             codec.Register(MessageType.TradeSettlement, () => new TradeSettlementMessage(),
                 TradeSettlementMessage.MaxPayloadBytes);
+            codec.Register(MessageType.CityInfo, () => new CityInfoMessage(), CityInfoMessage.MaxPayloadBytes);
+            codec.Register(MessageType.VisitControl, () => new VisitControlMessage(),
+                VisitControlMessage.MaxPayloadBytes);
+            codec.Register(MessageType.VisitChunk, () => new VisitChunkMessage(), VisitChunkMessage.MaxPayloadBytes);
             return codec;
         }
 

@@ -48,6 +48,7 @@ namespace CS2MultiplayerMod.Game
             PumpWorldPhase();
             MaintainWorldSyncBarrier();
             PumpClientWorldSyncQuiescence();
+            PumpTradeVisit();
             PumpGameExit();
         }
 
@@ -322,6 +323,7 @@ namespace CS2MultiplayerMod.Game
             ForgetClientHostWorld(); // process teardown owns the world; do not start MainMenu
             ClearClientExitNotice();
             JoinMapLoader.DeleteTransient(_log);
+            ShutdownTradeVisit();
         }
 
         private MultiplayerConfig BuildConfig(Setting settings, bool hosting, ListedJoin listed = null)

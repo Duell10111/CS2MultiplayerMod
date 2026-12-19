@@ -309,6 +309,7 @@ namespace CS2MultiplayerMod.Core.Session
             ClearBlobProgress();
             _outgoingBlobActive = false;
             _outgoingBlobTotal = 0;
+            ResetTradeRegionState();
             _outgoingBlobSent = 0;
             Role = reconnecting ? SessionRole.Client : SessionRole.None;
             LocalPlayerId = 0;

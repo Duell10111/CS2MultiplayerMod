@@ -118,6 +118,7 @@ namespace CS2MultiplayerMod.Core.Session
                     NotifyPeerLeft(peer, reason);
                     if (Role == SessionRole.Host)
                     {
+                        ForgetTradePeer(peer);
                         // Clients get no OnPeerLeft for each other; this line is how they learn of leaves.
                         string notice = removedByHost
                             ? peer.Name + " was removed by the host."
@@ -277,6 +278,15 @@ namespace CS2MultiplayerMod.Core.Session
                     break;
                 case MessageType.TradeSettlement:
                     HandleTradeSettlement(connection, (TradeSettlementMessage)message);
+                    break;
+                case MessageType.CityInfo:
+                    HandleCityInfo(connection, peer, (CityInfoMessage)message, nowUnixMs);
+                    break;
+                case MessageType.VisitControl:
+                    HandleVisitControl(connection, peer, (VisitControlMessage)message, nowUnixMs);
+                    break;
+                case MessageType.VisitChunk:
+                    HandleVisitChunk(connection, peer, (VisitChunkMessage)message, nowUnixMs);
                     break;
             }
         }
