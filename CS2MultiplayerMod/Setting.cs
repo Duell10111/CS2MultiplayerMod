@@ -352,6 +352,10 @@ namespace CS2MultiplayerMod
         [SettingsUIHidden]
         public bool TradeAllowVisits { get; set; } = true;
 
+        /// <summary>Shows the trade region's live ticker in game (toggled in the trade view).</summary>
+        [SettingsUIHidden]
+        public bool TradeShowTicker { get; set; } = true;
+
         /// <summary>
         /// Host switch for the simulation half of the session, announced in the handshake. Player edits are
         /// unaffected. Off, each city grows, houses, employs and shows demand locally, and none of the

@@ -64,5 +64,8 @@ namespace CS2MultiplayerMod.Core.Protocol
 
         /// <summary>Visited player -> host -> visitor, trade-region sessions only: one slice of a city copy.</summary>
         VisitChunk = 21,
+
+        /// <summary>Client -> host -> everyone else, trade-region sessions only: a line for the live ticker.</summary>
+        RegionEvent = 22,
     }
 }

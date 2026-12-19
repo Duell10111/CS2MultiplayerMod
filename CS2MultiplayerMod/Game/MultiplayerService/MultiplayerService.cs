@@ -536,6 +536,7 @@ namespace CS2MultiplayerMod.Game
                 if (channel == MapChannel) _service.LoadReceivedMap(transferId, data);
             }
             public override void OnCityInfoReceived(CityInfoMessage info) => _service.RecordCityInfo(info);
+            public override void OnRegionEvent(RegionEventMessage regionEvent) => _service.RecordRegionEvent(regionEvent);
             public override void OnVisitRequested(long transferId, int requesterId, string requesterName) =>
                 _service.HandleVisitRequest(transferId, requesterId, requesterName);
             public override void OnVisitCanceled(long transferId) => _service.HandleVisitCanceled(transferId);

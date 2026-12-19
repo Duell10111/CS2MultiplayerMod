@@ -4,6 +4,7 @@ import { extendCreditsScreen, MultiplayerMenuButton } from "mods/join-game";
 import { MultiplayerRightMenuButton } from "mods/mp-hub";
 import { UnlockAutoDismiss } from "mods/unlock-auto-dismiss";
 import { VisitBanner } from "mods/visit-banner";
+import { RegionTicker } from "mods/region-ticker";
 import { GameJoinLoadingScreen, MenuJoinLoadingScreen } from "mods/loading-screen";
 import {
     GameSessionDisconnectConfirmation,
@@ -39,6 +40,7 @@ const register: ModRegistrar = (moduleRegistry) => {
         moduleRegistry.append("Game", GameJoinLoadingScreen);
         moduleRegistry.append("Game", GameSessionDisconnectConfirmation);
         moduleRegistry.append("Game", VisitBanner);
+        moduleRegistry.append("Game", RegionTicker);
     } catch (e) {
         console.warn("[cs2mp] in-game connection view could not be registered.", e);
     }

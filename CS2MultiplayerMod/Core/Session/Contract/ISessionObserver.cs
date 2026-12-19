@@ -64,6 +64,9 @@ namespace CS2MultiplayerMod.Core.Session
         /// <summary>Trade region, visitor: the complete copy of the visited city.</summary>
         void OnVisitReceived(int sourcePlayerId, long transferId, byte[] data);
 
+        /// <summary>Trade region: something happened in another player's city (never this player's own).</summary>
+        void OnRegionEvent(RegionEventMessage regionEvent);
+
         void OnError(string message);
     }
 
@@ -94,6 +97,7 @@ namespace CS2MultiplayerMod.Core.Session
         public virtual void OnVisitCanceled(long transferId) { }
         public virtual void OnVisitAnswered(VisitControlMessage answer) { }
         public virtual void OnVisitReceived(int sourcePlayerId, long transferId, byte[] data) { }
+        public virtual void OnRegionEvent(RegionEventMessage regionEvent) { }
         public virtual void OnError(string message) { }
     }
 }

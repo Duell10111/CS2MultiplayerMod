@@ -288,6 +288,9 @@ namespace CS2MultiplayerMod.Core.Session
                 case MessageType.VisitChunk:
                     HandleVisitChunk(connection, peer, (VisitChunkMessage)message, nowUnixMs);
                     break;
+                case MessageType.RegionEvent:
+                    HandleRegionEvent(connection, peer, (RegionEventMessage)message, nowUnixMs);
+                    break;
             }
         }
 

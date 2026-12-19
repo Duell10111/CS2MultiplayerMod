@@ -2,12 +2,14 @@ import { bindValue, trigger, useValue } from "cs2/api";
 import { Button, Tooltip } from "cs2/ui";
 import { CSSProperties, useMemo } from "react";
 import { GROUP, parseArray, useT } from "mods/ui-helpers";
+import { parseState, resourceColor, resourceName, TradeState, tradeState$ } from "mods/trade-panel";
 
 // MultiplayerService.TradeCitiesJson: every player's city card, own city first; empty outside a trade region.
-const tradeCities$ = bindValue<string>(GROUP, "tradeCities", "");
+export const tradeCities$ = bindValue<string>(GROUP, "tradeCities", "");
 // MultiplayerService.TradeVisitJson: the running visit (or the last visit error); empty when there is none.
 export const tradeVisit$ = bindValue<string>(GROUP, "tradeVisit", "");
 const tradeAllowVisits$ = bindValue<boolean>(GROUP, "tradeAllowVisits", true);
+const tradeShowTicker$ = bindValue<boolean>(GROUP, "tradeShowTicker", true);
 
 interface CityCard {
     id: number;
@@ -127,6 +129,8 @@ const s: Record<string, CSSProperties> = {
     },
     check: { width: "12rem", height: "12rem" },
     empty: { fontSize: "11.5rem", color: "rgba(255, 255, 255, 0.55)", padding: "4rem 0" },
+    trade: { fontSize: "12rem", marginTop: "3rem", lineHeight: "1.35" },
+    toggles: { display: "flex", flexDirection: "column" },
 };
 
 const SmallButton = ({ label, hint, disabled, onSelect }: {
@@ -139,6 +143,55 @@ const SmallButton = ({ label, hint, disabled, onSelect }: {
         </Button>
     );
     return hint ? <Tooltip tooltip={hint} direction="down">{button}</Tooltip> : button;
+};
+
+const Toggle = ({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) => (
+    <div style={s.toggle} onClick={onToggle}>
+        <div style={s.checkbox}>
+            {on ? <img src="Media/Glyphs/Checkmark.svg" style={s.check} /> : null}
+        </div>
+        {label}
+    </div>
+);
+
+/** What this city and another one traded in the last settlement: resources each way, largest first. */
+const tradeWith = (state: TradeState | null, local: number, other: number) => {
+    const sent: { r: number; value: number }[] = [];
+    const got: { r: number; value: number }[] = [];
+    for (const link of state?.links ?? []) {
+        if (!(link.amount > 0)) continue;
+        if (link.from === local && link.to === other) sent.push(link);
+        else if (link.from === other && link.to === local) got.push(link);
+    }
+    const order = (a: { r: number; value: number }, b: { r: number; value: number }) => b.value - a.value || a.r - b.r;
+    return { sent: sent.sort(order).map(l => l.r), got: got.sort(order).map(l => l.r) };
+};
+
+const MAX_TRADE_NAMES = 3;
+
+const TradeLine = ({ state, local, other, t }: {
+    state: TradeState | null; local: number; other: number; t: (k: string, f: string) => string;
+}) => {
+    if (!state) return null;
+    const { sent, got } = tradeWith(state, local, other);
+    if (sent.length === 0 && got.length === 0) return null;
+    const names = (list: number[]) => list.slice(0, MAX_TRADE_NAMES).map(r => resourceName(state, r, t)).join(", ") +
+        (list.length > MAX_TRADE_NAMES ? " +" + (list.length - MAX_TRADE_NAMES) : "");
+    return (
+        <div style={s.trade}>
+            {sent.length > 0
+                ? <span style={{ color: resourceColor(sent[0]) }}>
+                    {"↑ " + format(t("CS2MP.UI.Cities.TradeSent", "you supply {0}"), names(sent))}
+                </span>
+                : null}
+            {sent.length > 0 && got.length > 0 ? <span>{"  "}</span> : null}
+            {got.length > 0
+                ? <span style={{ color: resourceColor(got[0]) }}>
+                    {"↓ " + format(t("CS2MP.UI.Cities.TradeGot", "you get {0}"), names(got))}
+                </span>
+                : null}
+        </div>
+    );
 };
 
 /** Why the visit button is off for this card, or null when a visit can start. */
@@ -156,17 +209,22 @@ export const CityCards = () => {
     const json = useValue(tradeCities$);
     const visit = parseVisit(useValue(tradeVisit$));
     const allowVisits = useValue(tradeAllowVisits$);
+    const showTicker = useValue(tradeShowTicker$);
+    const stateJson = useValue(tradeState$);
+    const state = useMemo(() => parseState(stateJson), [stateJson]);
     const cards = useMemo(() => parseArray<CityCard>(json), [json]);
+    const localId = cards.find(c => c.local)?.id;
 
     return (
         <div style={s.box}>
             <div style={s.legend}>{t("CS2MP.UI.Cities.Header", "Cities of the region")}</div>
             <div style={s.settings}>
-                <div style={s.toggle} onClick={() => trigger(GROUP, "setTradeAllowVisits", !allowVisits)}>
-                    <div style={s.checkbox}>
-                        {allowVisits ? <img src="Media/Glyphs/Checkmark.svg" style={s.check} /> : null}
-                    </div>
-                    {t("CS2MP.UI.Cities.AllowVisits", "Others may visit my city")}
+                <div style={s.toggles}>
+                    <Toggle on={allowVisits} label={t("CS2MP.UI.Cities.AllowVisits", "Others may visit my city")}
+                        onToggle={() => trigger(GROUP, "setTradeAllowVisits", !allowVisits)} />
+                    <div style={{ height: "5rem" }} />
+                    <Toggle on={showTicker} label={t("CS2MP.UI.Cities.ShowTicker", "Live ticker in game")}
+                        onToggle={() => trigger(GROUP, "setTradeShowTicker", !showTicker)} />
                 </div>
                 <SmallButton
                     label={t("CS2MP.UI.Cities.Refresh", "New picture")}
@@ -204,6 +262,9 @@ export const CityCards = () => {
                                     : <div style={s.note}>{t("CS2MP.UI.Cities.NoCity", "No city open right now.")}</div>}
                                 {card.visiting
                                     ? <div style={s.note}>{format(t("CS2MP.UI.Cities.Visiting", "Visiting {0} right now."), card.visiting)}</div>
+                                    : null}
+                                {!card.local && localId !== undefined
+                                    ? <TradeLine state={state} local={localId} other={card.id} t={t} />
                                     : null}
                             </div>
                             {!card.local ? (

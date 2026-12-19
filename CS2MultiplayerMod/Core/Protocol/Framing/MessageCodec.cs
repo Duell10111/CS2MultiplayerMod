@@ -50,6 +50,8 @@ namespace CS2MultiplayerMod.Core.Protocol
             codec.Register(MessageType.VisitControl, () => new VisitControlMessage(),
                 VisitControlMessage.MaxPayloadBytes);
             codec.Register(MessageType.VisitChunk, () => new VisitChunkMessage(), VisitChunkMessage.MaxPayloadBytes);
+            codec.Register(MessageType.RegionEvent, () => new RegionEventMessage(),
+                RegionEventMessage.MaxPayloadBytes);
             return codec;
         }
 

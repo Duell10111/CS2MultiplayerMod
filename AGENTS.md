@@ -81,13 +81,13 @@ coordinator and messages carry them; nothing goods-specific is on the wire.
 In a trade region (`MultiplayerSession.IsTradeRegion`):
 
 - the handshake carries `SessionMode` (`HandshakeResponse.Mode`, protocol version bumped to 85,
-  86 with goods, 87 with city cards and visits);
+  86 with goods, 87 with city cards and visits, 88 with the live ticker);
 - no world is streamed (`BeginWorldSync` and resync requests are refused, `WorldResyncSystem` idles);
 - nothing is replicated (`GameplaySyncReady` and `SimulationSyncEnabled` are false);
 - autosave stays on;
 - the session **survives world changes**: a client may join from the main menu and then load its
   own city (`GameExit.HandleWorldTransition` / `PumpGameExit` skip the leave logic);
-- a shared-city host disconnects a peer that sends trade, city-card or visit messages.
+- a shared-city host disconnects a peer that sends trade, city-card, visit or ticker messages.
 
 ## City cards and visits
 
@@ -129,18 +129,49 @@ out after 180 s. Game part (`Game/MultiplayerService/TradeVisit.cs`), states Req
 - the in-game banner (`UI/src/mods/visit-banner.tsx`, registered on `"Game"`) shows progress, the way
   back and errors.
 
+## Live ticker and visible trade
+
+Feedback from the first in-game test: cards and visits work but feel asynchronous. So the region now
+shows what happens in the other cities as it happens, and who trades with whom.
+
+**Ticker events** (`RegionEventMessage`, `MessageType` 22, session part `RegionEvents.cs`):
+`RegionEventSystem` (ModificationEnd, the last point a new building carries `Created`) reports buildings
+the player placed (`Created` + `Building`, no `Owner`/`Temp`/`Deleted`, zone-grown left out via
+`Game17Types.IsZoneGrown`) and buildings that start burning (`Game.Events.OnFire`, scanned once a
+second). It is quiet for 10 s after a city opens (a loaded city's buildings are no news), ignores more
+than 40 new buildings in one frame, merges one kind placed within 4 s into one event with a count, and
+sends at most one event per 2.5 s. The subject is the prefab name; each receiver translates it
+(`Assets.NAME[<prefab>]`, falling back to the id). The host stamps the sender, relays to everyone else,
+keeps nothing, and allows a burst of 6 per client with one more every 2 s (token bucket on `Peer`).
+
+**Ticker lines** (`Game/MultiplayerService/RegionTicker.cs`): besides those events, the city cards are
+compared with the previous card of the same player (`TickerFromCard`): milestone up, population passing
+1k/2.5k/5k/10k/..., a city opened, a visit started. The first card of a player says nothing (join,
+replay). After every settlement this city gets one line per trade partner (the two largest, then
+"and N more"). Lines live 15 s, at most 5; buildings, fires, milestones, population and cities also go to
+the session feed. `UI/src/mods/region-ticker.tsx` shows them top right in game; a toggle in the trade
+view (`Setting.TradeShowTicker`) hides them.
+
+**Who traded with whom** (`Core/Trade/TradeLinks.cs`): the market pools every resource, so a settlement
+only lists what each city sold and bought. `TradeLinks.Split` divides each seller's amount over the
+buyers in proportion to what they bought (the market's own pro-rata rule), with each side's share of the
+price advantage. Display only, nothing is booked from it. The trade panel JSON carries it as `links`,
+`trade-map.tsx` draws the cities on an ellipse (own city at the bottom) with a line per seller -> buyer
+(thickness = money moved, color = main resource) and dots moving along it, and every city card shows
+what this city supplies to and gets from that city.
+
 ## Where the code is
 
 | Area | Files |
 |---|---|
 | Mode | `Core/Session/Contract/SessionMode.cs`, `MultiplayerConfig.Mode`, `Setting.TradeRegion` |
-| Protocol | `Core/Protocol/Messages/Trade/*`, `MessageType` 17/18 (trade), 19 (city card), 20/21 (visit), `MessageCodec`, `ProtocolConstants` |
-| Market (game-free) | `Core/Trade/TradeResource.cs`, `RegionalMarket.cs`, `TradeCoordinator.cs` |
-| Session plumbing | `Core/Session/MultiplayerSession/Trade.cs`, `CityInfo.cs`, `Visit.cs`, `Transport.cs`, `ISessionObserver.cs` |
-| Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, `Game/Trade/TradeCitySystem.cs` (own city card and picture), registered in `Mod.cs`; `Game/Trade/GoodsTrade.cs` (goods mapping, sampling, prices) |
-| Status and UI | `Game/MultiplayerService/Trade.cs`, `TradeCities.cs` (cards, pictures), `TradeVisit.cs` (visits), `Ui/Status.cs`, `MultiplayerUISystem.cs` (`tradeState`, `tradeRegion`, `setTradeRegion`, `tradeCities`, `tradeVisit`, `tradeAllowVisits`, `setTradeAllowVisits`, `visitCity`, `cancelVisit`, `returnFromVisit`, `dismissVisitError`, `refreshCityPreview`) |
-| Front end | `UI/src/mods/trade-panel.tsx`, `trade-cities.tsx` (city cards, rendered above the trade panel), `visit-banner.tsx`; `mp-hub.tsx` adds the host toggle and a `"trade"` hub view, opened by a money icon in the panel header (shown only while `tradeState` is non-empty) |
-| Strings | `Localization/locales/en.properties`, `de.properties` (`CS2MP.Trade.*`, `CS2MP.UI.Trade.*`, `CS2MP.UI.Cities.*`, `CS2MP.UI.Visit.*`, `CS2MP.Visit.*`) |
+| Protocol | `Core/Protocol/Messages/Trade/*`, `MessageType` 17/18 (trade), 19 (city card), 20/21 (visit), 22 (ticker event), `MessageCodec`, `ProtocolConstants` |
+| Market (game-free) | `Core/Trade/TradeResource.cs`, `RegionalMarket.cs`, `TradeCoordinator.cs`, `TradeLinks.cs` (who supplied whom, display only) |
+| Session plumbing | `Core/Session/MultiplayerSession/Trade.cs`, `CityInfo.cs`, `Visit.cs`, `RegionEvents.cs`, `Transport.cs`, `ISessionObserver.cs` |
+| Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, `Game/Trade/TradeCitySystem.cs` (own city card and picture), `Game/Trade/RegionEventSystem.cs` (ticker events of the own city), registered in `Mod.cs`; `Game/Trade/GoodsTrade.cs` (goods mapping, sampling, prices) |
+| Status and UI | `Game/MultiplayerService/Trade.cs`, `TradeCities.cs` (cards, pictures), `TradeVisit.cs` (visits), `RegionTicker.cs` (ticker lines), `Ui/Status.cs`, `MultiplayerUISystem.cs` (`regionTicker`, `tradeShowTicker`, `setTradeShowTicker`, `tradeState`, `tradeRegion`, `setTradeRegion`, `tradeCities`, `tradeVisit`, `tradeAllowVisits`, `setTradeAllowVisits`, `visitCity`, `cancelVisit`, `returnFromVisit`, `dismissVisitError`, `refreshCityPreview`) |
+| Front end | `UI/src/mods/trade-panel.tsx`, `trade-cities.tsx` (city cards), `trade-map.tsx` (region map with moving trade dots), both rendered above the trade panel, `visit-banner.tsx`, `region-ticker.tsx` (in-game ticker); `mp-hub.tsx` adds the host toggle and a `"trade"` hub view, opened by a money icon in the panel header (shown only while `tradeState` is non-empty) |
+| Strings | `Localization/locales/en.properties`, `de.properties` (`CS2MP.Trade.*`, `CS2MP.UI.Trade.*`, `CS2MP.UI.Cities.*`, `CS2MP.UI.Visit.*`, `CS2MP.Visit.*`, `CS2MP.UI.TradeMap.*`, `CS2MP.Ticker.*`) |
 | Tests | `tests/CS2MultiplayerMod.NetworkTests/TradeChecks.cs`, `CityVisitChecks.cs` |
 
 Rules from upstream that apply: `MessageType` is append-only; every new message needs a size cap in
@@ -229,6 +260,15 @@ orientation, whether `coui://cs2mp-cities/` serves it), the figures, a full visi
 visits host, host visits client), the hitch on the visited side while it saves, the return save in
 Load Game, deferred money after a visit, and what happens when the copy needs assets the visitor
 lacks. The upstream log lines of `JoinMapLoader` still say "host world" during a visit.
+First in-game test by the maintainer (2026-12-19): "seems to work", but it felt asynchronous; no details
+reported on the single points above.
+
+Live ticker and visible trade implemented (committed 2026-12-19): compiles, builds, UI type-checks,
+NetworkTests pass (new `RegionEventChecks`: codec, relay and stamping, rate limit, shared-city punt,
+`TradeLinks` split), **not run in game yet**. Verify first: building
+events appear for placed service buildings only (not for zone growth, not on load, not for upgrades),
+the translated building names, fire events, milestone/population lines, the ticker position against
+the game HUD, the map animation (Cohtml re-rendering every 50 ms) and its layout in the hub width.
 
 Not yet verified: a settlement with real money (multi-MW import), water and sewage trade, more than
 two players, a client leaving and rejoining mid-period. Goods: the `ImportExport` sign (compare the

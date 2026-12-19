@@ -12,6 +12,9 @@ namespace CS2MultiplayerMod.Core.Session
         internal long? LastCityInfoMs;
         /// <summary>Host only, trade region: when this peer last asked to visit a city.</summary>
         internal long? LastVisitRequestMs;
+        /// <summary>Host only, trade region: ticker events this peer may still send right now (a token bucket).</summary>
+        internal double RegionEventTokens = -1;
+        internal long RegionEventRefillMs;
         internal long PendingStateRequestId;
         internal Protocol.Messages.StateDigest[] PendingStateDigests;
         internal long ActiveStateRepairId;

@@ -5,7 +5,8 @@ import { GROUP, useT } from "mods/ui-helpers";
 // Snapshot from TradeRegionSystem.BuildPanelJson; empty outside a trade region.
 export const tradeState$ = bindValue<string>(GROUP, "tradeState", "");
 
-interface TradeCity {
+export interface TradeCity {
+    id?: number;
     name: string;
     player: string;
     local: boolean;
@@ -14,7 +15,17 @@ interface TradeCity {
     money: number;
 }
 
-interface TradeState {
+// One seller -> buyer delivery of the last settlement (an estimate, see TradeLinks); amount in display units.
+export interface TradeLink {
+    from: number;
+    to: number;
+    r: number;
+    amount: number;
+    // The regional price advantage this delivery moved: its weight in the trade map.
+    value: number;
+}
+
+export interface TradeState {
     isHost: boolean;
     period: number;
     nextSettle: number;
@@ -26,9 +37,10 @@ interface TradeState {
     names?: string[];
     own: { out: number; in: number }[];
     cities: TradeCity[];
+    links?: TradeLink[];
 }
 
-const parseState = (json: string): TradeState | null => {
+export const parseState = (json: string): TradeState | null => {
     if (!json) return null;
     try {
         const s = JSON.parse(json);
@@ -38,7 +50,7 @@ const parseState = (json: string): TradeState | null => {
     }
 };
 
-const RESOURCE = [
+export const RESOURCE = [
     { key: "CS2MP.Trade.Electricity", fallback: "Electricity", color: "#f5d34a", icon: "Media/Game/Icons/Electricity.svg" },
     { key: "CS2MP.Trade.Water", fallback: "Water", color: "#4ac0f0", icon: "Media/Game/Icons/Water.svg" },
     { key: "CS2MP.Trade.Sewage", fallback: "Sewage", color: "#b58a5a", icon: "Media/Game/Icons/Sewage.svg" },
@@ -46,10 +58,16 @@ const RESOURCE = [
 
 const SEWAGE = 2;
 // Everything from here on is goods (TradeResources.FirstGoods).
-const FIRST_GOODS = RESOURCE.length;
+export const FIRST_GOODS = RESOURCE.length;
 // Goods rows shown under "your city now", the largest flows first.
 const MAX_GOODS_ROWS = 8;
-const GOODS_COLOR = "#8fe08f";
+export const GOODS_COLOR = "#8fe08f";
+
+/** A trade resource's name: the utilities from the strings, goods as the game names them. */
+export const resourceName = (state: TradeState, r: number, t: (k: string, f: string) => string) => r < FIRST_GOODS
+    ? t(RESOURCE[r].key, RESOURCE[r].fallback)
+    : state.names?.[r] || state.resources?.[r] || "?";
+export const resourceColor = (r: number) => r < FIRST_GOODS ? RESOURCE[r].color : GOODS_COLOR;
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const num = (n: number) => n.toLocaleString(undefined, {
@@ -63,7 +81,7 @@ const rate = (resource: number, n: number) => resource >= FIRST_GOODS
         ? num(n) + " m³"
         : n >= 1000 ? num(n / 1000) + " MW" : num(n) + " kW";
 // Amount over a settlement period.
-const amount = (resource: number, n: number) => resource >= FIRST_GOODS
+export const amount = (resource: number, n: number) => resource >= FIRST_GOODS
     ? num(n)
     : resource !== ELECTRICITY
         ? num(n) + " m³"

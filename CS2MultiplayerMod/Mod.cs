@@ -203,6 +203,7 @@ namespace CS2MultiplayerMod
             updateSystem.UpdateAt<Game.Trade.TradeSamplerSystem>(SystemUpdatePhase.GameSimulation);
             updateSystem.UpdateAt<Game.Trade.TradeRegionSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<Game.Trade.TradeCitySystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<Game.Trade.RegionEventSystem>(SystemUpdatePhase.ModificationEnd);
             // UIUpdate: GameSimulation stops at speed 0, so pauses could never replicate there. Capture is 1 Hz
             // gated internally.
             updateSystem.UpdateAt<Game.Sync.Systems.CityStateSyncSystem>(SystemUpdatePhase.UIUpdate);

@@ -199,6 +199,18 @@ namespace CS2MultiplayerMod.Game
                     Mod.Setting.TradeAllowVisits = value;
                     Mod.Setting.ApplyAndSave();
                 }));
+            // Trade region live ticker (empty when there is nothing to show or it is switched off).
+            AddUpdateBinding(new GetterValueBinding<string>(Group, "regionTicker",
+                () => Mod.Service != null ? Mod.Service.RegionTickerJson : ""));
+            AddUpdateBinding(new GetterValueBinding<bool>(Group, "tradeShowTicker",
+                () => Mod.Setting == null || Mod.Setting.TradeShowTicker));
+            AddBinding(new TriggerBinding<bool>(Group, "setTradeShowTicker",
+                value =>
+                {
+                    if (Mod.Setting == null) return;
+                    Mod.Setting.TradeShowTicker = value;
+                    Mod.Setting.ApplyAndSave();
+                }));
             AddBinding(new TriggerBinding<int>(Group, "visitCity", id => Mod.Service?.RequestTradeVisit(id)));
             AddBinding(new TriggerBinding(Group, "cancelVisit", () => Mod.Service?.CancelTradeVisit()));
             AddBinding(new TriggerBinding(Group, "returnFromVisit", () => Mod.Service?.ReturnFromTradeVisit()));

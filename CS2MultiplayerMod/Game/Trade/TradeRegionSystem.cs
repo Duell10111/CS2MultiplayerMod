@@ -77,6 +77,15 @@ namespace CS2MultiplayerMod.Game.Trade
         private readonly TradeFlow[] _periodFlows = new TradeFlow[TradeResources.Count];
         private int _periodTicks;
 
+        /// <summary>Most trade partners named in the ticker after one settlement.</summary>
+        private const int MaxTickerPartners = 2;
+
+        /// <summary>Most resources named per partner in one ticker line.</summary>
+        private const int MaxTickerParts = 4;
+
+        // Who delivered what to whom in the last settlement (estimated, for display).
+        private List<TradeLink> _links = new List<TradeLink>();
+
         /// <summary>The most recent settlement this machine received, for the trade panel.</summary>
         public TradeSettlementMessage LastSettlement { get; private set; }
 
@@ -158,6 +167,7 @@ namespace CS2MultiplayerMod.Game.Trade
             _lastAppliedPeriod = 0;
             _sessionMoney = 0;
             LastSettlement = null;
+            _links = new List<TradeLink>();
             ClearPeriodFlows();
             service.SetTradeStatus(null);
             _lastReportMs = service.NowMs;
@@ -291,6 +301,7 @@ namespace CS2MultiplayerMod.Game.Trade
             LastSettlement = settlement;
             ClearPeriodFlows();
             _panelDirty = true; // refresh the panel now
+            _links = TradeLinks.Split(settlement);
 
             TradeSettlementEntry mine = settlement.Find(session.LocalPlayerId);
             if (mine == null)
@@ -310,6 +321,7 @@ namespace CS2MultiplayerMod.Game.Trade
 
             string summary = Describe(mine);
             if (summary != null) service.AppendTradeActivity(summary);
+            TickerTrade(service, session.LocalPlayerId, settlement, _links);
             service.SetTradeStatus(summary != null
                 ? L10n.F("CS2MP.Trade.StatusLast", settlement.Period, summary)
                 : L10n.F("CS2MP.Trade.StatusNoMatch", settlement.Period));
@@ -413,6 +425,81 @@ namespace CS2MultiplayerMod.Game.Trade
             return L10n.F("CS2MP.Trade.Settled", string.Join(", ", parts), money);
         }
 
+        private sealed class Partner
+        {
+            public string Label;
+            public double Money;
+            public readonly List<KeyValuePair<double, string>> Parts = new List<KeyValuePair<double, string>>();
+        }
+
+        /// <summary>
+        /// Ticker lines for this city's trade partners in a settlement: what went to and came from each, with
+        /// this city's estimated money from that partner. The largest partners first.
+        /// </summary>
+        private static void TickerTrade(MultiplayerService service, int local, TradeSettlementMessage settlement,
+            List<TradeLink> links)
+        {
+            var partners = new Dictionary<int, Partner>();
+            foreach (TradeLink link in links)
+            {
+                bool selling = link.Seller == local;
+                if (!selling && link.Buyer != local) continue;
+                long raw = (long)Math.Round(link.Amount);
+                if (raw <= 0) continue;
+                int other = selling ? link.Buyer : link.Seller;
+                if (!partners.TryGetValue(other, out Partner partner))
+                {
+                    TradeSettlementEntry entry = settlement.Find(other);
+                    partner = new Partner
+                    {
+                        Label = MultiplayerService.CityLabel(entry?.CityName, entry?.PlayerName ?? "?"),
+                    };
+                    partners[other] = partner;
+                }
+                partner.Money += selling ? link.SellerMoney : link.BuyerMoney;
+
+                int r = link.Resource;
+                bool sewage = r == (int)TradeResource.Sewage;
+                string key = selling
+                    ? (sewage ? "CS2MP.Trade.SewageTaken" : "CS2MP.Trade.Sold")
+                    : (sewage ? "CS2MP.Trade.SewageHanded" : "CS2MP.Trade.Bought");
+                // Utilities first, then goods by size.
+                double order = TradeResources.IsGoods(r) ? DisplayAmount(r, raw) : double.MaxValue - r;
+                partner.Parts.Add(new KeyValuePair<double, string>(order,
+                    L10n.F(key, ResourceTitle(r), Amount(r, raw))));
+            }
+            if (partners.Count == 0) return;
+
+            var ordered = new List<Partner>(partners.Values);
+            ordered.Sort((a, b) => Math.Abs(b.Money).CompareTo(Math.Abs(a.Money)));
+            for (int i = 0; i < ordered.Count && i < MaxTickerPartners; i++)
+            {
+                Partner p = ordered[i];
+                p.Parts.Sort((a, b) => b.Key.CompareTo(a.Key));
+                var parts = new List<string>();
+                for (int k = 0; k < p.Parts.Count && k < MaxTickerParts; k++) parts.Add(p.Parts[k].Value);
+                if (p.Parts.Count > MaxTickerParts)
+                    parts.Add(L10n.F("CS2MP.Trade.MoreGoods", p.Parts.Count - MaxTickerParts));
+                long money = (long)Math.Round(p.Money);
+                service.PushTicker("trade", L10n.F("CS2MP.Ticker.Trade", p.Label, string.Join(", ", parts),
+                    (money >= 0 ? "+" : "") + money.ToString("N0")), feed: false);
+            }
+            if (ordered.Count > MaxTickerPartners)
+                service.PushTicker("trade", L10n.F("CS2MP.Ticker.TradeMore", ordered.Count - MaxTickerPartners),
+                    feed: false);
+        }
+
+        private static string ResourceTitle(int r)
+        {
+            switch ((TradeResource)r)
+            {
+                case TradeResource.Electricity: return L10n.T("CS2MP.Trade.Electricity");
+                case TradeResource.FreshWater: return L10n.T("CS2MP.Trade.Water");
+                case TradeResource.Sewage: return L10n.T("CS2MP.Trade.Sewage");
+                default: return GoodsTrade.Name(r);
+            }
+        }
+
         private static void AddPart(List<string> parts, TradeSettlementEntry entry, TradeResource resource,
             string soldKey, string boughtKey, string nameKey)
         {
@@ -424,11 +511,14 @@ namespace CS2MultiplayerMod.Game.Trade
         /// <summary>
         /// The trade panel's snapshot:
         /// <c>{isHost, period, nextSettle, sessionMoney, lastMoney, resources:[id], names:[name],
-        /// own:[{out,in}], cities:[{name, player, local, sold:[], bought:[], money}]}</c>, every array one
+        /// own:[{out,in}], cities:[{id, name, player, local, sold:[], bought:[], money}], links:[{from, to, r,
+        /// amount, value}]}</c>, every per-resource array one
         /// entry per <see cref="TradeResource"/>. <c>resources</c> holds "electricity", "water", "sewage" and
         /// then the game's resource ids (for icons); <c>names</c> the goods' localized names (empty for the
         /// utilities, which the UI names itself). <c>own</c> holds this period's average rates (kW, as the
         /// info views show them; goods per day), <c>sold</c>/<c>bought</c> amounts (kWh, m³, goods units).
+        /// <c>links</c> splits the last settlement into seller -> buyer deliveries (<see cref="TradeLinks"/>), with
+        /// the amount in display units and the regional price advantage it moved as its weight.
         /// </summary>
         private string BuildPanelJson(MultiplayerSession session, long now)
         {
@@ -470,7 +560,7 @@ namespace CS2MultiplayerMod.Game.Trade
                 {
                     TradeSettlementEntry e = LastSettlement.Entries[i];
                     if (i > 0) sb.Append(',');
-                    sb.Append("{\"name\":");
+                    sb.Append("{\"id\":").Append(e.PlayerId).Append(",\"name\":");
                     SessionFeed.AppendJsonString(sb, string.IsNullOrEmpty(e.CityName) ? e.PlayerName : e.CityName);
                     sb.Append(",\"player\":");
                     SessionFeed.AppendJsonString(sb, e.PlayerName ?? "");
@@ -483,6 +573,16 @@ namespace CS2MultiplayerMod.Game.Trade
                         sb.Append(r > 0 ? "," : "").Append(Num(DisplayAmount(r, e.Bought[r])));
                     sb.Append("],\"money\":").Append(e.MoneyDelta).Append('}');
                 }
+            }
+            sb.Append("],\"links\":[");
+            for (int i = 0; i < _links.Count; i++)
+            {
+                TradeLink link = _links[i];
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"from\":").Append(link.Seller).Append(",\"to\":").Append(link.Buyer)
+                  .Append(",\"r\":").Append(link.Resource)
+                  .Append(",\"amount\":").Append(Num(DisplayAmount(link.Resource, (long)Math.Round(link.Amount))))
+                  .Append(",\"value\":").Append(Num(Math.Abs(link.SellerMoney) + Math.Abs(link.BuyerMoney))).Append('}');
             }
             sb.Append("]}");
             return sb.ToString();

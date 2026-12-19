@@ -80,6 +80,8 @@ namespace CS2MultiplayerMod.Game
                 card = new TradeCityCard { PlayerId = info.PlayerId };
                 _tradeCities[info.PlayerId] = card;
             }
+            else
+                TickerFromCard(card, info);
             card.PlayerName = info.PlayerName ?? "";
             card.InCity = info.InCity;
             card.CityName = info.CityName ?? "";
@@ -109,6 +111,7 @@ namespace CS2MultiplayerMod.Game
             foreach (TradeCityCard card in _tradeCities.Values) DeletePreview(card.PreviewFile);
             _tradeCities.Clear();
             _tradeCitiesDirty = true;
+            ClearTicker();
         }
 
         /// <summary>The file name, or null when the image could not be written (the card then shows none).</summary>
