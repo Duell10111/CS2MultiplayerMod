@@ -24,6 +24,7 @@ internal static class TradeChecks
         CodecChecks();
         MarketChecks();
         CoordinatorChecks();
+        GoodsChecks();
         SessionChecks(SessionMode.TradeRegion);
         SharedCityRefusesTrade();
         Console.WriteLine("Trade region codec, market, coordinator and session checks passed.");
@@ -130,6 +131,52 @@ internal static class TradeChecks
 
         Check(TradePrice.Between(1f, 3f, 2f).Regional == 3f && TradePrice.Between(1f, 3f, -1f).Regional == 1f,
             "the seller share is clamped to the vanilla range");
+    }
+
+    private static void GoodsChecks()
+    {
+        Check(Enum.GetValues(typeof(TradeResource)).Length == TradeResources.Count, "Count matches the enum");
+        Check(!TradeResources.IsGoods(S) && TradeResources.IsGoods(TradeResources.FirstGoods) &&
+              TradeResources.IsGoods(TradeResources.Count - 1) && !TradeResources.IsGoods(TradeResources.Count),
+            "utilities and goods are told apart");
+
+        // Goods are matched per resource with their own price, independent of the utilities.
+        const int grain = (int)TradeResource.Grain, steel = (int)TradeResource.Steel;
+        TradePrice[] prices = Prices(1f, 3f);
+        prices[grain] = TradePrice.Between(10f, 14f);
+        var seller = City(1, electricity: new TradeFlow(0, 100));
+        seller.Flows[grain] = new TradeFlow(500, 0);
+        seller.Flows[steel] = new TradeFlow(70, 0);
+        var buyer = City(2, electricity: new TradeFlow(100, 0));
+        buyer.Flows[grain] = new TradeFlow(0, 200);
+        TradeSettlementMessage result = RegionalMarket.Settle(1, new[] { seller, buyer }, prices);
+        Check(result.Find(1).Sold[grain] == 200 && result.Find(2).Bought[grain] == 200, "goods are matched");
+        Check(result.Find(1).Sold[steel] == 0, "goods nobody needs stay vanilla trade");
+        // Grain: 200 * (12 - 10) for the seller, electricity 100 * (3 - 2) for the same city as buyer.
+        Check(result.Find(1).MoneyDelta == 400 + 100 && result.Find(2).MoneyDelta == 400 + 100,
+            "goods and utilities add up per city");
+
+        // The worst cases still fit the codec caps: longest names, every resource at its bound.
+        var codec = MessageCodec.CreateDefault();
+        string longName = new string('\u00e4', 200);
+        var report = new TradeReportMessage { PlayerName = longName, CityName = longName, Sequence = 1 };
+        for (int r = 0; r < TradeResources.Count; r++)
+            report.Flows[r] = new TradeFlow(TradeResources.MaxAmount, TradeResources.MaxAmount);
+        var copy = (TradeReportMessage)codec.Decode(codec.Encode(report));
+        Check(copy.Flows[TradeResources.Count - 1].Import == TradeResources.MaxAmount, "largest report round-trips");
+
+        var settlement = new TradeSettlementMessage { Period = 1 };
+        for (int i = 0; i < TradeSettlementMessage.MaxEntries; i++)
+        {
+            var entry = new TradeSettlementEntry { PlayerId = i, PlayerName = longName, CityName = longName };
+            for (int r = 0; r < TradeResources.Count; r++)
+                entry.Sold[r] = entry.Bought[r] = TradeResources.MaxAmount;
+            settlement.Entries.Add(entry);
+        }
+        var settled = (TradeSettlementMessage)codec.Decode(codec.Encode(settlement));
+        Check(settled.Entries.Count == TradeSettlementMessage.MaxEntries &&
+              settled.Find(5).Bought[(int)TradeResource.Fish] == TradeResources.MaxAmount,
+            "largest settlement round-trips");
     }
 
     private static void CoordinatorChecks()

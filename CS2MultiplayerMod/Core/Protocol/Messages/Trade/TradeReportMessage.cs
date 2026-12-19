@@ -9,8 +9,11 @@ namespace CS2MultiplayerMod.Core.Protocol.Messages
     /// </summary>
     public sealed class TradeReportMessage : INetMessage
     {
-        /// <summary>Upper bound on the wire; a report is a few dozen bytes.</summary>
-        public const int MaxPayloadBytes = 1024;
+        /// <summary>
+        /// Upper bound on the wire: two names (at most about 600 bytes of UTF-8) plus 16 bytes per
+        /// <see cref="TradeResource"/>, about 1.2 KiB in the worst case.
+        /// </summary>
+        public const int MaxPayloadBytes = 2048;
 
         /// <summary>Assigned by the host on receipt; whatever the client sends here is overwritten.</summary>
         public int PlayerId;

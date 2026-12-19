@@ -1,20 +1,64 @@
 namespace CS2MultiplayerMod.Core.Trade
 {
     /// <summary>
-    /// A utility cities can trade through their outside connections. Stable on the wire: append, never
-    /// renumber, and keep <see cref="TradeResources.Count"/> in step.
+    /// Something cities can trade through their outside connections: the three utilities first, then the
+    /// goods companies import and export. Stable on the wire: append, never renumber, and keep
+    /// <see cref="TradeResources.Count"/> in step.
+    ///
+    /// The goods are named exactly like the game's <c>Game.Economy.Resource</c> values, so the game side
+    /// maps them by name while this assembly stays free of game references. Resources nothing trades over
+    /// the map edge (money, mail, garbage, meals, lodging, entertainment, recreation) are left out.
     /// </summary>
     public enum TradeResource : byte
     {
         Electricity = 0,
         FreshWater = 1,
         Sewage = 2,
+
+        Grain = 3,
+        ConvenienceFood = 4,
+        Food = 5,
+        Vegetables = 6,
+        Wood = 7,
+        Timber = 8,
+        Paper = 9,
+        Furniture = 10,
+        Vehicles = 11,
+        Oil = 12,
+        Petrochemicals = 13,
+        Ore = 14,
+        Plastics = 15,
+        Metals = 16,
+        Electronics = 17,
+        Software = 18,
+        Coal = 19,
+        Stone = 20,
+        Livestock = 21,
+        Cotton = 22,
+        Steel = 23,
+        Minerals = 24,
+        Concrete = 25,
+        Machinery = 26,
+        Chemicals = 27,
+        Pharmaceuticals = 28,
+        Beverages = 29,
+        Textiles = 30,
+        Telecom = 31,
+        Financial = 32,
+        Media = 33,
+        Fish = 34,
     }
 
     public static class TradeResources
     {
         /// <summary>Number of <see cref="TradeResource"/> values; every per-resource array has this length.</summary>
-        public const int Count = 3;
+        public const int Count = 35;
+
+        /// <summary>The first goods resource; everything before it is a utility.</summary>
+        public const int FirstGoods = (int)TradeResource.Grain;
+
+        /// <summary>True for goods (traded by companies), false for the utilities.</summary>
+        public static bool IsGoods(int resource) => resource >= FirstGoods && resource < Count;
 
         /// <summary>
         /// Largest amount one report may claim for one resource and direction. A sanity bound against a

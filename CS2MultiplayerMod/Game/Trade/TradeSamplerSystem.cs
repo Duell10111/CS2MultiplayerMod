@@ -17,6 +17,10 @@ namespace CS2MultiplayerMod.Game.Trade
     /// Sewage is the odd one: a city can only send sewage out (and pays for it), never take any in. In a
     /// trade region a city's spare treatment capacity is offered instead, as the "export" side: a city
     /// with room in its plants takes over, on paper, sewage another city pays to send out.
+    ///
+    /// Goods come from <see cref="CityProductionStatisticSystem"/>, which keeps each resource's
+    /// import/export rate per in-game day (see <see cref="GoodsTrade"/>). Summed per tick like the
+    /// utilities, a raw goods sample divided by <see cref="RawPerUnit"/> is an amount of goods.
     /// </summary>
     public sealed partial class TradeSamplerSystem : GameSystemBase
     {
@@ -26,6 +30,7 @@ namespace CS2MultiplayerMod.Game.Trade
         private ElectricityTradeSystem _electricity;
         private WaterTradeSystem _water;
         private WaterStatisticsSystem _waterStatistics;
+        private CityProductionStatisticSystem _production;
 
         // Raw samples since the last TakeSamples, per TradeResource.
         private readonly TradeFlow[] _pending = new TradeFlow[TradeResources.Count];
@@ -43,6 +48,7 @@ namespace CS2MultiplayerMod.Game.Trade
             _electricity = World.GetOrCreateSystemManaged<ElectricityTradeSystem>();
             _water = World.GetOrCreateSystemManaged<WaterTradeSystem>();
             _waterStatistics = World.GetOrCreateSystemManaged<WaterStatisticsSystem>();
+            _production = World.GetOrCreateSystemManaged<CityProductionStatisticSystem>();
         }
 
         /// <summary>The vanilla trade systems' own interval.</summary>
@@ -68,6 +74,7 @@ namespace CS2MultiplayerMod.Game.Trade
             Add(TradeResource.FreshWater, _water.freshExport, _water.freshImport);
             int spareTreatment = _waterStatistics.sewageCapacity - _waterStatistics.sewageConsumption;
             Add(TradeResource.Sewage, spareTreatment, _water.sewageExport);
+            GoodsTrade.Sample(_production, _pending);
         }
 
         /// <summary>Hands over everything sampled since the previous call and starts afresh.</summary>

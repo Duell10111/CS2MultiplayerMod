@@ -15,7 +15,7 @@ Upstream lets several players build **one shared city** (the host streams its wo
 replicated). This branch adds a second session mode, **Trade Region**:
 
 - every player plays **their own city** (their own save, nothing is streamed or replicated);
-- the cities **trade with each other**: electricity, fresh water and sewage today, goods later;
+- the cities **trade with each other**: electricity, fresh water, sewage and goods;
 - the host is the authority that settles the trade and broadcasts the result.
 
 The work is meant to become a **pull request to upstream**. Keep the diff reviewable, follow the
@@ -58,11 +58,30 @@ any in. So sewage is traded on paper: the export side is a city's **spare treatm
 (`WaterStatisticsSystem.sewageCapacity - sewageConsumption`), the import side is its `sewageExport`.
 Its vanilla export price is 0. The helper city's plants do not actually treat more water.
 
+**Goods** (`Game/Trade/GoodsTrade.cs`): 32 tradable resources are appended to `TradeResource`
+(indices 3..34, `TradeResources.FirstGoods`), named exactly like `Game.Economy.Resource` and mapped
+by name (left out: money, mail, garbage, meals, lodging, entertainment, recreation). The same market,
+coordinator and messages carry them; nothing goods-specific is on the wire.
+- Flow source: `CityProductionStatisticSystem.GetCityResourceUsages(Consumer.ImportExport, resource)`,
+  a smoothed per-day rate (the vanilla production statistics). Assumed sign: **positive = export**
+  (`GoodsTrade.ExportSign`). Sampled per 128-frame tick like the utilities, so `raw / 2048` is an
+  amount of goods.
+- Price: vanilla goods trade money goes to **companies**, never to the treasury. Per unit the host
+  takes `EconomyUtils.GetMarketPrice` and the trade costs from
+  `TradeSystem.GetBestTradePriceAmongTypes(resource, All, import?, cityModifiers)`: vanilla export =
+  market - export cost, vanilla import = market + import cost, each cost capped at the market price.
+  Matched goods thus split the saved transport costs between seller and buyer, **booked into both
+  treasuries** (a design choice: new money for the region, like a trade agreement).
+- If the price lookup throws, goods settle at price 0 (matched, no money) and one warning is logged.
+- Neither the sign, the per-day unit, nor the meaning of `GetBestTradePriceAmongTypes` (cost only vs.
+  full price) could be confirmed from code (see pitfalls); verify them in game first.
+
 ## Session gating
 
 In a trade region (`MultiplayerSession.IsTradeRegion`):
 
-- the handshake carries `SessionMode` (`HandshakeResponse.Mode`, protocol version bumped to 85);
+- the handshake carries `SessionMode` (`HandshakeResponse.Mode`, protocol version bumped to 85,
+  86 with goods);
 - no world is streamed (`BeginWorldSync` and resync requests are refused, `WorldResyncSystem` idles);
 - nothing is replicated (`GameplaySyncReady` and `SimulationSyncEnabled` are false);
 - autosave stays on;
@@ -78,7 +97,7 @@ In a trade region (`MultiplayerSession.IsTradeRegion`):
 | Protocol | `Core/Protocol/Messages/Trade/*`, `MessageType` 17/18, `MessageCodec`, `ProtocolConstants` |
 | Market (game-free) | `Core/Trade/TradeResource.cs`, `RegionalMarket.cs`, `TradeCoordinator.cs` |
 | Session plumbing | `Core/Session/MultiplayerSession/Trade.cs`, `Transport.cs`, `ISessionObserver.cs` |
-| Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, registered in `Mod.cs` |
+| Game systems | `Game/Trade/TradeSamplerSystem.cs`, `Game/Trade/TradeRegionSystem.cs`, registered in `Mod.cs`; `Game/Trade/GoodsTrade.cs` (goods mapping, sampling, prices) |
 | Status and UI | `Game/MultiplayerService/Trade.cs`, `Ui/Status.cs`, `MultiplayerUISystem.cs` (`tradeState`, `tradeRegion`, `setTradeRegion`) |
 | Front end | `UI/src/mods/trade-panel.tsx`; `mp-hub.tsx` adds the host toggle and a `"trade"` hub view, opened by a money icon in the panel header (shown only while `tradeState` is non-empty) |
 | Strings | `Localization/locales/en.properties`, `de.properties` (`CS2MP.Trade.*`, `CS2MP.UI.Trade.*`) |
@@ -94,7 +113,13 @@ so it can be tested on .NET 9.
   (local only, git-excluded) loads the env vars, sets `DOTNET_ROLL_FORWARD=Major` (ModPostProcessor
   targets .NET 6), runs `npm ci` if needed and builds. `-Test` runs NetworkTests, which need a .NET 9 SDK
   (only .NET 8 is installed system-wide; install .NET 9 or run them with a portable SDK via
-  `DOTNET_ROOT`).
+  `DOTNET_ROOT`). Workaround without .NET 9: a throwaway copy of the test csproj outside the repo with
+  `net8.0`, `EnableDefaultCompileItems=false` and absolute `Compile` includes (tests, `Core/**`,
+  `SessionFeed.cs`); `dotnet run -c Release` there passes.
+- Looking into game code: no decompiler is set up (installing/running ILSpy was refused once; ask
+  the maintainer before trying again). Reflection works for signatures, but PowerShell 5.1 (.NET
+  Framework) cannot load many `Game.dll` types (default interface methods); use a tiny .NET 8 console
+  app with `Assembly.LoadFrom` and an `AssemblyResolve` handler pointing at `CSII_MANAGEDPATH`.
 - `Directory.Build.targets` (local only, git-excluded) swaps the net48 reference `mscorlib` for the
   game's one (`MSCORLIBPath`). Without it `ReadOnlySpan<T>` fails to compile. A side effect is that
   `Queue<T>` becomes ambiguous, so the trade code uses `List<T>`.
@@ -106,6 +131,14 @@ so it can be tested on .NET 9.
   type-check the UI (`npx tsc --noEmit` and `node check-cohtml-styles.cjs` in `UI/`).
 - Unit checks: `dotnet run --project tests/CS2MultiplayerMod.NetworkTests -c Release` (loopback,
   no game needed).
+- Test builds for friends: `package-test.ps1` (local only, git-excluded) runs `build-local.ps1
+  -Release` and packs the deployed mod folder plus a German install guide (`ANLEITUNG.txt`, text
+  lives in the script) into `build\CS2MultiplayerMod-<version>-<commit>.zip` (git-ignored). It refuses
+  uncommitted changes unless `-AllowDirty`; `-NoBuild` packs the last Release build. `-Publish`
+  (never with uncommitted changes) copies the ZIP to `builds/` of the **private** repo
+  `..\CS2Multiplayer-Build` (GitHub `Duell10111/CS2Multiplayer-Build`, temporary, to be deleted
+  later), rewrites its `README.md` (newest build, guide, list), commits and pushes; `-NoPush` stops
+  after the commit. Only share privately and only once upstream allows it (license).
 
 ## Manual test setup
 
@@ -128,6 +161,10 @@ For trade to happen, one city must export and another import the same resource o
   (`raw / ticks`, kW/MW, matching the vanilla info views). Settlements show **amounts** (kWh/MWh, m³).
 - Money per settlement is tiny for small flows: about 8 kW of import gives ~13 kWh per 30 s and
   rounds to 0 money. Test with imports of several MW to see real amounts.
+- Goods: rates in "your city now" are units per day (top 8 goods by volume, own section); amounts
+  are `raw / 2048` units, shown without a unit. Goods icons use `Media/Game/Resources/<id>.svg`
+  (unverified path), names the game's `Resources.TITLE[<id>]`. The host logs goods prices for every
+  matched good (`Trade period N goods (price per unit) ...`).
 - The host logs every city's reported flows with each settlement (`Trade period N settled for ...`),
   which is the first thing to read when trade "does not work".
 
@@ -140,8 +177,13 @@ Verified in game (Steam host + Xbox client, 2026-12-18): joining from the main m
 a city keeps the session; settlements run every 30 s for both cities; electricity was matched
 (about 13 kWh per period from an exporting city to one importing 8 kW); the trade tab shows the data.
 
+Goods trade implemented (2026-12-18, committed 2026-12-19): compiles, UI type-checks, NetworkTests
+pass (with new goods/size checks), **not run in game yet**.
+
 Not yet verified: a settlement with real money (multi-MW import), water and sewage trade, more than
-two players, a client leaving and rejoining mid-period.
+two players, a client leaving and rejoining mid-period. Goods: the `ImportExport` sign (compare the
+trade tab with the vanilla production/outside-connection view of a city that clearly imports e.g.
+oil), the per-day unit, the size of the goods prices in the host log, the icon path.
 
 Pitfalls already hit (do not repeat):
 - A trade panel placed in the hub's top block (below the player list) is hidden behind the chat;
@@ -150,7 +192,8 @@ Pitfalls already hit (do not repeat):
 - Rounding amounts to whole raw/2048 units hid small trades; keep decimals.
 
 Ideas / next steps:
-- goods trade (companies' outside trade; much larger scope);
+- goods: a setting to scale or switch off goods money; actually moving goods (feeding the buyer's
+  companies) would need game patches;
 - a strict cap so a city cannot "sell" more than it physically exports (currently re-pricing only);
 - show trade partners and prices in the panel; a history chart;
 - a button that opens Load Game when connected without a city;
@@ -162,4 +205,5 @@ Ideas / next steps:
   English.
 - Do not commit or push without being asked. Push only to `origin` (the fork), never to `upstream`.
 - Never build or deploy while `Cities2.exe` runs; ask the maintainer to close both games first.
-- Keep local-only files (`Directory.Build.targets`, `build-local.ps1`, `UI/tools/`) out of commits.
+- Keep local-only files (`Directory.Build.targets`, `build-local.ps1`, `package-test.ps1`,
+  `UI/tools/`) out of commits.

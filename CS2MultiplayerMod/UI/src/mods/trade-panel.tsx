@@ -20,7 +20,10 @@ interface TradeState {
     nextSettle: number;
     sessionMoney: number;
     lastMoney: number;
+    // One entry per trade resource: the three utilities, then the goods (game resource ids).
     resources: string[];
+    // Localized goods names; empty for the utilities.
+    names?: string[];
     own: { out: number; in: number }[];
     cities: TradeCity[];
 }
@@ -42,20 +45,30 @@ const RESOURCE = [
 ];
 
 const SEWAGE = 2;
+// Everything from here on is goods (TradeResources.FirstGoods).
+const FIRST_GOODS = RESOURCE.length;
+// Goods rows shown under "your city now", the largest flows first.
+const MAX_GOODS_ROWS = 8;
+const GOODS_COLOR = "#8fe08f";
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const num = (n: number) => n.toLocaleString(undefined, {
     maximumFractionDigits: n < 10 ? 2 : n < 100 ? 1 : 0,
 });
 const ELECTRICITY = 0;
-// Average rate, as the info views show it.
-const rate = (resource: number, n: number) => resource !== ELECTRICITY
-    ? num(n) + " m³"
-    : n >= 1000 ? num(n / 1000) + " MW" : num(n) + " kW";
+// Average rate, as the info views show it; goods per day.
+const rate = (resource: number, n: number) => resource >= FIRST_GOODS
+    ? num(n)
+    : resource !== ELECTRICITY
+        ? num(n) + " m³"
+        : n >= 1000 ? num(n / 1000) + " MW" : num(n) + " kW";
 // Amount over a settlement period.
-const amount = (resource: number, n: number) => resource !== ELECTRICITY
-    ? num(n) + " m³"
-    : n >= 1000 ? num(n / 1000) + " MWh" : num(n) + " kWh";
+const amount = (resource: number, n: number) => resource >= FIRST_GOODS
+    ? num(n)
+    : resource !== ELECTRICITY
+        ? num(n) + " m³"
+        : n >= 1000 ? num(n / 1000) + " MWh" : num(n) + " kWh";
+const goodsIcon = (id: string) => "Media/Game/Resources/" + id + ".svg";
 const money = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "±") + "¢" + fmt(Math.abs(n));
 const format = (text: string, ...args: (string | number)[]) =>
     args.reduce<string>((acc, arg, i) => acc.split("{" + i + "}").join(String(arg)), text);
@@ -112,19 +125,18 @@ const s: Record<string, CSSProperties> = {
 };
 
 /** One resource: what goes out to the right, what comes in to the left, scaled to the largest flow. */
-const FlowRow = ({ index, out, inn, scale, label }: {
-    index: number; out: number; inn: number; scale: number; label: string;
+const FlowRow = ({ index, out, inn, scale, label, icon, color }: {
+    index: number; out: number; inn: number; scale: number; label: string; icon: string; color: string;
 }) => {
     const t = useT();
-    const r = RESOURCE[index];
     const outPct = scale > 0 ? Math.min(100, (100 * out) / scale) : 0;
     const inPct = scale > 0 ? Math.min(100, (100 * inn) / scale) : 0;
     const sewage = index === SEWAGE;
     return (
         <div style={s.row}>
             <div style={s.resName}>
-                <img src={r.icon} style={s.icon} />
-                {label}
+                <img src={icon} style={s.icon} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
             </div>
             <div style={s.value}>{rate(index, inn)}</div>
             <div style={s.bars}>
@@ -133,7 +145,7 @@ const FlowRow = ({ index, out, inn, scale, label }: {
                 </div>
                 <div style={{ width: "2rem", height: "14rem", backgroundColor: "rgba(255,255,255,0.5)" }} />
                 <div style={{ ...s.barHalf, marginRight: "6rem" }}>
-                    <div style={{ width: outPct + "%", backgroundColor: r.color }} />
+                    <div style={{ width: outPct + "%", backgroundColor: color }} />
                 </div>
             </div>
             <div style={{ ...s.value, textAlign: "left" }}>{rate(index, out)}</div>
@@ -146,7 +158,8 @@ const FlowRow = ({ index, out, inn, scale, label }: {
 
 const describeCity = (city: TradeCity, names: string[], t: (k: string, f: string) => string) => {
     const parts: string[] = [];
-    for (let r = 0; r < RESOURCE.length; r++) {
+    const count = Math.min(names.length, city.sold.length, city.bought.length);
+    for (let r = 0; r < count; r++) {
         const sewage = r === SEWAGE;
         if (city.sold[r] > 0)
             parts.push(format(t(sewage ? "CS2MP.Trade.SewageTaken" : "CS2MP.Trade.Sold",
@@ -165,9 +178,18 @@ export const TradePanel = () => {
     const state = useMemo(() => parseState(json), [json]);
     if (!state) return null;
 
-    const names = RESOURCE.map(r => t(r.key, r.fallback));
-    const scale = Math.max(1, ...state.own.map(f => Math.max(f.out, f.in)));
+    const names = state.own.map((_, r) => r < FIRST_GOODS
+        ? t(RESOURCE[r].key, RESOURCE[r].fallback)
+        : state.names?.[r] || state.resources?.[r] || "?");
+    const utilities = state.own.slice(0, FIRST_GOODS);
+    const scale = Math.max(1, ...utilities.map(f => Math.max(f.out, f.in)));
     const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+    const goods = state.own
+        .map((flow, r) => ({ flow, r }))
+        .filter(g => g.r >= FIRST_GOODS && (g.flow.out > 0 || g.flow.in > 0))
+        .sort((a, b) => Math.max(b.flow.out, b.flow.in) - Math.max(a.flow.out, a.flow.in))
+        .slice(0, MAX_GOODS_ROWS);
+    const goodsScale = Math.max(1, ...goods.map(g => Math.max(g.flow.out, g.flow.in)));
 
     return (
         <div style={s.box}>
@@ -179,9 +201,20 @@ export const TradePanel = () => {
                     ← {t("CS2MP.UI.Trade.In", "in")} | {t("CS2MP.UI.Trade.Out", "out")} →
                 </span>
             </div>
-            {state.own.map((flow, r) => (
-                <FlowRow key={r} index={r} out={flow.out} inn={flow.in} scale={scale} label={capital(names[r])} />
+            {utilities.map((flow, r) => (
+                <FlowRow key={r} index={r} out={flow.out} inn={flow.in} scale={scale} label={capital(names[r])}
+                    icon={RESOURCE[r].icon} color={RESOURCE[r].color} />
             ))}
+
+            <div style={s.caption}>
+                <span>{t("CS2MP.UI.Trade.Goods", "Goods (units per day)")}</span>
+            </div>
+            {goods.length === 0
+                ? <div style={s.footer}>{t("CS2MP.UI.Trade.NoGoods", "No goods cross the map edge right now.")}</div>
+                : goods.map(g => (
+                    <FlowRow key={g.r} index={g.r} out={g.flow.out} inn={g.flow.in} scale={goodsScale}
+                        label={names[g.r]} icon={goodsIcon(state.resources?.[g.r] ?? "")} color={GOODS_COLOR} />
+                ))}
 
             <div style={s.caption}>
                 <span>
